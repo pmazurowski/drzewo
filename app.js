@@ -148,6 +148,49 @@ function rodziny() {
   const l = osoby().filter(x => +x.data.slot && bliscy(x.id, 'rodzenstwo').length).sort((a, b) => a.data.slot - b.data.slot), dalej = l.filter(x => +x.data.slot > 1);
   return `<div class="rodz">${(l.some(x => [2, 3].includes(+x.data.slot)) ? dalej : l).map(x => { const br = bliscy(x.id, 'rodzenstwo'), n = +x.data.slot; return `<h3>${e(br[0].data.grupa || 'Rodzeństwo: ' + x.data.imie)}</h3><div class="para">${pole2(slot(2 * n))}${pole2(slot(2 * n + 1))}</div><ul class="rzadek">${[x, ...br].map(dom).join('')}</ul>`; }).join('') || '<p class="brak">Nie ma jeszcze żadnego rodzeństwa.</p>'}</div>`;
 }
+// ---------- mapa miejsc: ślady (miejsce, rok, z której informacji) liczy dane-strony.py z kart; gałąź = dziadek albo babcia, od których idzie ta linia ----------
+const BARWY = { 4: '#ff7f50', 5: '#cc99ee', 6: '#ffc740', 7: '#4dd0b1' };
+let tlo, gal = 0, rok = 0, kadr = null, widok, gra = 0, gdzie = '';                 // rok 0 = wszystkie; kadr: środek w km i px na km, null = dopasuj sam
+const galaz4 = n => n >> (Math.floor(Math.log2(n)) - 2), rodowe = x => /\((.+)\)$/.exec(x.data.imie)?.[1] || x.data.imie.split(' ').pop();
+const slady = () => osoby().filter(x => +x.data.slot > 3).sort((a, b) => a.data.slot - b.data.slot).flatMap(x => (x.data.slady || []).map(s => ({ ...s, os: x, g: galaz4(+x.data.slot) })));
+const lata = () => { const l = slady().map(s => s.r).filter(Boolean); return [Math.min(...l), Math.max(...l)]; };
+function swiat() {
+  const [od, ost] = lata(); if (od > ost) return '';
+  return `<section><h2>Mapa miejsc</h2><p class="lead">Gdzie Twoi przodkowie się rodzili, mieszkali i gdzie leżą. Wybierz gałąź, przesuń rok albo kliknij miejsce.</p><div class="swiat">
+  <div class="gal" role="group" aria-label="Gałąź rodziny">${[0, 4, 5, 6, 7].filter(g => !g || slot(g)).map(g => `<button data-a="gal" data-id="${g}" aria-pressed="${gal === g}" style="--k:${BARWY[g] || '#fff'}">${g ? e(rodowe(slot(g))) : 'Wszystkie'}</button>`).join('')}</div>
+  <div class="czas"><output id="rok"></output><button data-a="graj"></button><input type="range" id="os" min="${od}" max="${ost}" aria-label="Pokaż ślady do roku"></div>
+  <div class="mp"><svg id="plan" role="img" aria-label="Mapa miejsc przodków. Te same miejsca są na liście obok."><g id="tlo"></g><g id="war"></g></svg><div class="zoomy"><button data-a="zoom" data-id="1.6" aria-label="Powiększ" title="Możesz też kręcić kółkiem myszy z wciśniętym Ctrl">+</button><button data-a="zoom" data-id="0.625" aria-label="Pomniejsz">−</button><button data-a="zoom" data-id="0" aria-label="Pokaż wszystko" title="Pokaż wszystko">⤢</button></div></div>
+  <div id="spis"></div>
+  <p class="opis">Im większe koło, tym więcej przodków. Strzałka łączy kolejne miejsca z życia tej samej osoby: ciągła, gdy oba są pewne, przerywana, gdy któreś jest tylko prawdopodobne. Miejsca, gdzie jest tylko wpis w księdze parafii albo urzędu, mają koło, ale nie mają strzałki.<br>Tło: granice powiatów GUGiK (polska-geojson), rzeki Natural Earth, położenie miejsc © autorzy OpenStreetMap.</p></div></section>`;
+}
+function rysujMape() {
+  const plan = $('#plan'); if (!plan) return;
+  if (!tlo) { tlo = {}; fetch('tlo.json').then(r => r.json()).then(j => { tlo = j; rysujMape(); }, () => {}); }
+  const W = plan.clientWidth, H = plan.clientHeight, [od, ost] = lata(), R = rok || ost, wsz = slady(), moje = wsz.filter(s => !gal || s.g === gal), teraz = moje.filter(s => s.r ? s.r <= R : R === ost);
+  const xs = (moje.length ? moje : wsz).map(s => s.x), ys = (moje.length ? moje : wsz).map(s => s.y), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...ys), d = Math.max(...ys);
+  widok = kadr || { x: (a + b) / 2, y: (c + d) / 2, k: Math.min((W - Math.min(150, W * .28)) / Math.max(b - a, 6), (H - 110) / Math.max(d - c, 6)) };
+  const { k } = widok, gx = x => W / 2 + (x - widok.x) * k, gy = y => H / 2 + (y - widok.y) * k, t = $('#tlo');
+  if (tlo.pow && !t.innerHTML) { t.innerHTML = `<path d="${tlo.pow}"/>${Object.values(tlo.rz).map(d => `<path class="rz" d="${d}"/>`).join('')}`; tlo.pkt ||= Object.keys(tlo.rz).map((n, i) => { const p = t.children[i + 1], l = p.getTotalLength(); return [n, Array.from({ length: 40 }, (_, j) => p.getPointAtLength(l * (j + .5) / 40))]; }); }
+  t.setAttribute('transform', `translate(${gx(0)} ${gy(0)}) scale(${k})`); plan.parentNode.classList.toggle('blisko', !!kadr);
+  // miejsca: ilu różnych przodków ma tu ślad
+  const mm = new Map(); teraz.forEach(s => { const m = mm.get(s.m) || { m: s.m, x: gx(s.x), y: gy(s.y), kto: new Map() }; m.kto.set(s.os.id, s.g); mm.set(s.m, m); });
+  const lista = [...mm.values()].sort((a, b) => b.kto.size - a.kto.size || a.m.localeCompare(b.m, 'pl')); lista.forEach(m => m.r = 5 + 2.8 * Math.sqrt(m.kto.size));
+  // strzałki: kolejne miejsca, w których ta sama osoba naprawdę była
+  const drogi = new Map(); new Set(teraz.map(s => s.os)).forEach(o => teraz.filter(s => s.os === o && s.d).reduce((a, b) => { if (a && a.m !== b.m) { const kl = [a.m, b.m, b.g].join('>'), d = drogi.get(kl) || { a, b, kto: [] }; d.kto.push(o.data.imie); d.pewna ||= a.p === 'pewne' && b.p === 'pewne'; drogi.set(kl, d); } return b; }, null));
+  const strzalka = ({ a, b, kto, pewna }) => { const [ax, ay, bx, by] = [gx(a.x), gy(a.y), gx(b.x), gy(b.y)], q = .1 + .05 * (b.g - 3), cx = (ax + bx) / 2 + (by - ay) * q, cy = (ay + by) / 2 - (bx - ax) * q, sx = (ax + 2 * cx + bx) / 4, sy = (ay + 2 * cy + by) / 4; zaj.push([sx - 6, sy - 6, sx + 6, sy + 6]); return `<g class="dr" style="--k:${BARWY[b.g]}"><title>${e(`${a.m} → ${b.m}: ${kto.join(', ')}`)}</title><path class="lin${pewna ? '' : ' prz'}" d="M${ax} ${ay}Q${cx} ${cy} ${bx} ${by}"/>${Math.hypot(bx - ax, by - ay) > 44 ? `<path class="gr" d="M-6-5.5L6 0L-6 5.5Z" transform="translate(${sx} ${sy}) rotate(${Math.atan2(by - ay, bx - ax) * 180 / Math.PI})"/>` : ''}</g>`; };
+  const kolo = m => { let n = 0; const ile = m.kto.size, p = u => `${m.x + m.r * Math.sin(u * 2 * Math.PI / ile)} ${m.y - m.r * Math.cos(u * 2 * Math.PI / ile)}`, cz = [4, 5, 6, 7].map(g => [g, [...m.kto.values()].filter(x => x === g).length]).filter(x => x[1]); return `<g class="mi${m.m === gdzie ? ' tu' : ''}" data-a="gdzie" data-id="${e(m.m)}"><title>${e(m.m)}: ${ileCzego(ile, 'przodek', 'przodkowie', 'przodków')}</title>${cz.length < 2 ? `<circle cx="${m.x}" cy="${m.y}" r="${m.r}" fill="${BARWY[cz[0][0]]}"/>` : cz.map(([g, i]) => `<path fill="${BARWY[g]}" d="M${m.x} ${m.y}L${p(n)}A${m.r} ${m.r} 0 ${+(i > ile / 2)} 1 ${p(n += i)}Z"/>`).join('')}<circle class="cel" cx="${m.x}" cy="${m.y}" r="${Math.max(m.r, 14)}"/></g>`; };
+  // napisy: najpierw miejsca z największą liczbą przodków; który się nie mieści, pokaże się po powiększeniu
+  const zaj = [[W - 170, H - 62, W, H], [0, H - 40, 170, H], ...lista.map(m => [m.x - m.r, m.y - m.r, m.x + m.r, m.y + m.r])];
+  const napis = (n, x, y, r, f, kl) => { const w = n.length * f * .54; for (const [u, v] of [[x + r + 5, y - f / 2], [x - r - 5 - w, y - f / 2], [x - w / 2, y + r + 3], [x - w / 2, y - r - 3 - f]]) if (u > 4 && u + w < W - 4 && v > 4 && v + f < H - 4 && !zaj.some(z => u < z[2] && u + w > z[0] && v < z[3] && v + f > z[1])) { zaj.push([u, v, u + w, v + f]); return `<text class="${kl}" x="${u}" y="${v + f * .82}" font-size="${f}">${e(n)}</text>`; } return ''; };
+  const linieDrog = [...drogi.values()].map(strzalka).join(''), nazwy = lista.map(m => napis(m.m, m.x, m.y, m.r, 15, '')).join('') + (tlo.pkt || []).map(([n, l]) => { for (const p of l) { const s = napis(n, gx(p.x), gy(p.y), 2, 13, 'rz'); if (s) return s; } return ''; }).join('') + Object.entries(tlo.miasta || {}).map(([n, [x, y]]) => { const s = napis(n, gx(x), gy(y), 2, 13, 'mia'); return s && `<circle class="mia" cx="${gx(x)}" cy="${gy(y)}" r="2.5"/>` + s; }).join('');
+  const km = [1, 2, 5, 10, 20, 50].find(i => i * k > 55) || 100;
+  $('#war').innerHTML = linieDrog + lista.map(kolo).join('') + nazwy + `<path class="skala" d="M14 ${H - 20}v6h${km * k}v-6"/><text x="${22 + km * k}" y="${H - 11}" font-size="13">${km} km</text>`;
+  $('#rok').textContent = $('#os').value = R; $('[data-a=graj]').textContent = gra ? 'Zatrzymaj' : 'Odtwórz od ' + (R < ost ? R : od);
+  const tu = mm.has(gdzie) && teraz.filter(s => s.m === gdzie), bez = osoby().filter(x => +x.data.slot > 3 && (!gal || galaz4(+x.data.slot) === gal) && !x.data.slady?.length);
+  $('#spis').innerHTML = `<h3>${tu ? e(gdzie) : (gal ? 'Gałąź: ' + e(rodowe(slot(gal))) : 'Wszystkie gałęzie')}, do ${R} r.</h3>` + (tu ? `<button class="lnk" data-a="gdzie" data-id="">← Wszystkie miejsca</button><ul>${[...new Set(tu.map(s => s.os))].map(o => `<li><a href="#o-${e(o.id)}">${e(o.data.imie)}</a><small>${e(o.data.kim)}</small>${tu.filter(s => s.os === o).map(s => `<p>${znak(s.p, false)}<span>${e(s.co)}: ${e(s.w)}</span></p>`).join('')}</li>`).join('')}</ul>`
+    : `<p>Najwięcej przodków łączy się z tymi miejscami:</p><ul>${lista.map(m => `<li><button data-a="gdzie" data-id="${e(m.m)}">${e(m.m)}</button><small>przodków: ${m.kto.size}</small></li>`).join('')}</ul>${bez.length ? `<p class="bez"><b>Bez miejsca na mapie: ${bez.length}.</b> Na ich kartach nie ma jeszcze miejscowości: ${bez.map(x => e(x.data.imie)).join(', ')}.</p>` : ''}`);
+}
+const stopGra = () => { clearInterval(gra); gra = 0; };
 function rysuj() {
   ekran = 'drzewo'; czeka = false; if (!pasek.dataset.siec) cicho();
   const krewni = osoby().filter(x => x.data.miejsce !== 'kandydat'), nowi = konta.filter(k => !k.approved), W = ja.is_owner, kosz = [...wszystko, ...kom].filter(x => x.deleted), y = scrollY, ok = $('.okienko'), ks = [ok?.scrollLeft || 0, ok?.scrollTop || 0];
@@ -156,6 +199,7 @@ function rysuj() {
   <div class="filtr" role="group" aria-label="Pokaż informacje">${[['', 'Wszystko'], ...Object.entries(PEW).map(([k, v]) => [k, k === 'poszlaka' ? 'Poszlaki' : v[1]])].map(([k, t]) => `<button data-a="filtr" data-id="${k}" aria-pressed="${filtr === k}">${k ? znak(k, false) : ''}${t}</button>`).join('')}</div>
   <div class="btns mapa" role="group" aria-label="Widok mapy">${[['', 'Przodkowie'], ['rodz', 'Z rodzeństwem']].map(([k, t]) => `<button class="btn" data-a="mapa" data-id="${k}" aria-pressed="${mapa === k}">${t}</button>`).join('')}${W && mapa ? '<button class="btn pri" data-a="krewny">Dodaj krewnego</button>' : ''}</div>
   ${mapa ? rodziny() : `<div class="kolo${lupa > 1 ? ' blisko' : ''}"><div class="lupa" role="group" aria-label="Powiększenie koła"><button class="btn" data-a="lupa" data-id="1.5" title="Możesz też kręcić kółkiem myszy z wciśniętym Ctrl">+ Powiększ</button><button class="btn" data-a="lupa" data-id="0.667" aria-label="Pomniejsz">−</button><button class="btn" data-a="lupa" data-id="0">Całe koło</button></div><div class="okienko">${wachlarz()}</div></div>`}
+  ${swiat()}
   <section class="drzewo"><h2>Drzewo</h2><p class="lead">Każde wcięcie to pokolenie wyżej. Dotknij osoby, żeby zobaczyć szczegóły, dokumenty i komentarze.</p><ul>${galaz(1) || `<li><div class="brak">Pusto. ${W ? 'Wczytaj pliki na dole strony.' : ''}</div></li>`}</ul></section>
   <section><h2>Kuzyni i boczne gałęzie</h2><p class="lead">Twoje rodzeństwo oraz rodzeństwo Twoich przodków z rodzinami. Dzieci rodzeństwa mamy i taty to Twoi kuzyni.</p>${grupy('boczna')}</section>
   <section><h2>Tropy do sprawdzenia</h2><p class="lead">Kandydaci z ksiąg. Pasują częściowo, więc nie ma ich w drzewie.</p>${grupy('kandydat')}</section>
@@ -165,7 +209,7 @@ function rysuj() {
     <details class="pan" data-p="konta"><summary>Osoby z dostępem (${konta.length - nowi.length})</summary>${konta.filter(k => k.approved).map(konto).join('')}</details>
     <details class="pan" data-p="kosz"><summary>Kosz (${kosz.length})</summary>${kosz.map(x => `<div class="brak" style="margin-top:8px"><span>${e(x.data ? x.data.imie || x.data.tytul : x.author_name + ': ' + x.body.slice(0, 90))}</span><button data-a="${x.data ? 'przywroc' : 'kom-wroc'}" data-id="${e(x.id)}">Przywróć</button></div>`).join('') || '<p class="muted">Pusty.</p>'}</details>
     <details class="pan" data-p="pliki"><summary>Pliki i kopia</summary><p class="small">Wczytaj z folderu <b>drzewo-genealogiczne</b>: zaznacz plik drzewo.json i skany. Wpisów poprawionych przez Ciebie na stronie wczytywanie nie zmienia.</p><div class="btns"><label class="btn pri" style="margin:0">Wczytaj pliki<input type="file" id="wczytaj" multiple accept=".json,.jpg,.jpeg,.png,.webp" style="position:absolute;opacity:0;width:1px;height:1px"></label><button class="btn" data-a="kopia">Pobierz kopię</button></div><p id="wynik" class="small" role="status" style="white-space:pre-wrap;margin-top:10px"></p></details></section>` : ''}`;
-  document.body.dataset.f = filtr; app.querySelectorAll('.pan').forEach(p => p.open = otwarte.has('pan-' + p.dataset.p)); scrollTo({ top: y, behavior: 'instant' }); obrazki(app); $('.okienko')?.scrollTo(...ks);
+  document.body.dataset.f = filtr; app.querySelectorAll('.pan').forEach(p => p.open = otwarte.has('pan-' + p.dataset.p)); scrollTo({ top: y, behavior: 'instant' }); obrazki(app); $('.okienko')?.scrollTo(...ks); rysujMape();
 }
 const konto = k => `<div class="brak" style="margin-top:8px;color:var(--ink);border-style:solid"><span><b>${e(k.first_name)} ${e(k.last_name)}</b><br><span class="small">${e(k.email)} · ${e(k.phone)}</span></span>${k.is_owner ? '<span class="muted">właściciel</span>' : `<span>${k.approved ? `<button data-a="odbierz" data-id="${k.id}">Odbierz dostęp</button>` : `<button class="btn pri" style="text-decoration:none;color:var(--ink)" data-a="wpusc" data-id="${k.id}">Wpuść</button>`} <button data-a="usun-konto" data-id="${k.id}">Usuń konto</button></span>`}</div>`;
 
@@ -235,6 +279,10 @@ const A = {
   filtr: b => { filtr = b.dataset.id; document.body.dataset.f = filtr; app.querySelectorAll('.filtr button').forEach(x => x.setAttribute('aria-pressed', x.dataset.id === filtr)); },
   skan: b => otworzSkan(b.dataset.id), zamknij: b => b.closest('dialog').close(),
   edytuj: b => formularz(b.dataset.id, wez(b.dataset.id).kind), nowa: b => formularz(null, 'osoba', +b.dataset.slot || 0), krewny: b => formularz(null, 'osoba', 0, b.dataset.id || ''), mapa: b => { mapa = b.dataset.id; lupa = 1; rysuj(); }, lupa: b => powieksz(lupa * b.dataset.id), 'nowy-dok': () => formularz(null, 'dokument'),
+  gal: b => { gal = +b.dataset.id; kadr = null; gdzie = ''; app.querySelectorAll('.gal button').forEach(x => x.setAttribute('aria-pressed', x === b)); rysujMape(); },
+  gdzie: b => { gdzie = b.dataset.id; const s = b.closest('#spis') && slady().find(s => s.m === gdzie); if (s) kadr = { x: s.x, y: s.y, k: Math.max(widok.k, 9) }; else if (!gdzie) kadr = null; rysujMape(); $('#spis').scrollTop = 0; },
+  zoom: b => { kadr = +b.dataset.id ? { ...widok, k: widok.k * b.dataset.id } : null; rysujMape(); },
+  graj: () => { const [od, ost] = lata(); if (gra) stopGra(); else { if (!rok || rok >= ost) rok = od; gdzie = ''; gra = setInterval(() => { if (!$('#plan') || ++rok >= ost) { rok = 0; stopGra(); } rysujMape(); }, 70); } rysujMape(); },
   'rzad-dodaj': () => $('#fakty').insertAdjacentHTML('beforeend', rzad()), 'rzad-usun': b => b.closest('.rzad').remove(),
   kosz: b => { const x = wez(b.dataset.id); if (+x.data.slot && (slot(2 * x.data.slot) || slot(2 * x.data.slot + 1))) return powiedz('Najpierw przenieś rodziców tej osoby, inaczej znikną z drzewa.'); naPewno(x.data.imie || x.data.tytul, 'kosz-tak', x.id); },
   'kosz-tak': async b => { await api('PATCH', R + 'items?id=eq.' + encodeURIComponent(b.dataset.id), { deleted: true }); okno.close(); skan.close(); await odswiez(true); powiedz('W Koszu. Cofniesz to w „Historia zmian”.'); },
@@ -288,11 +336,11 @@ document.addEventListener('click', v => {
   const l = v.target.closest('a[href^="#o-"]'); if (l) { v.preventDefault(); const o = document.getElementById(l.getAttribute('href').slice(1)); o.open = true; o.scrollIntoView({ block: 'start' }); o.classList.remove('mig'); void o.offsetWidth; o.classList.add('mig'); $('summary', o).focus({ preventScroll: true }); }
 });
 document.addEventListener('submit', v => { v.preventDefault(); const f = v.target; if (F[f.dataset.f]) proba(() => F[f.dataset.f](Object.fromEntries(new FormData(f)), f), f); });
-document.addEventListener('input', v => { const f = v.target.closest('form[data-f=kom]'); if (f && v.target.name === 'body') szkice[f.dataset.id] = v.target.value; });
+document.addEventListener('input', v => { const f = v.target.closest('form[data-f=kom]'); if (f && v.target.name === 'body') szkice[f.dataset.id] = v.target.value; if (v.target.id === 'os') { stopGra(); rok = +v.target.value; rysujMape(); } });
 document.addEventListener('change', v => { if (v.target.id === 'wczytaj') { const l = [...v.target.files]; v.target.value = ''; proba(() => wczytaj(l)); } });
 document.addEventListener('toggle', v => { const d = v.target, k = d.id?.startsWith('o-') ? d.id.slice(2) : d.dataset?.p && 'pan-' + d.dataset.p; if (k) d.open ? otwarte.add(k) : otwarte.delete(k); if (d.open) obrazki(d); }, true);
 for (const d of [okno, skan]) d.addEventListener('close', () => { if (czeka && ekran === 'drzewo' && !okno.open && !skan.open) rysuj(); });
-addEventListener('resize', () => { const o = $('.okienko'); if (o) o.innerHTML = wachlarz(); });
+addEventListener('resize', () => { const o = $('.okienko'); if (o) o.innerHTML = wachlarz(); rysujMape(); });
 let cel = 0;                                               // powiększenie, do którego dokręciło kółko; rysowanie najwyżej raz na klatkę
 app.addEventListener('wheel', v => { if (v.ctrlKey && v.target.closest('.wach')) { v.preventDefault(); const nowe = !cel; cel = (cel || lupa) * Math.exp(-Math.max(-30, Math.min(30, v.deltaY)) / 100); if (nowe) requestAnimationFrame(() => { powieksz(cel, v.clientX, v.clientY); cel = 0; }); } }, { passive: false });
 let ciag = null;                                           // przeciąganie powiększonego koła myszą; na telefonie przesuwa się samo palcem
@@ -300,6 +348,12 @@ addEventListener('pointerdown', v => { const o = lupa > 1 && v.pointerType === '
 addEventListener('pointermove', v => { if (!ciag || !v.buttons) return; const x = v.clientX - ciag.x, y = v.clientY - ciag.y; ciag.ruch ||= Math.hypot(x, y) > 5; if (ciag.ruch) ciag.o.scrollTo(ciag.sl - x, ciag.st - y); });
 app.addEventListener('dragstart', v => v.target.closest?.('.wach') && v.preventDefault());
 app.addEventListener('click', v => { if (ciag?.ruch && v.target.closest('.wach')) { v.preventDefault(); v.stopPropagation(); } }, true);
+// mapa miejsc: przeciąganie i kółko z Ctrl; na telefonie palec przewija stronę, a mapę przesuwa dopiero po powiększeniu
+let ruch = null;
+app.addEventListener('pointerdown', v => { ruch = v.target.closest('#plan') && !v.button && (kadr || v.pointerType === 'mouse') ? { x: v.clientX, y: v.clientY, od: widok } : null; });
+addEventListener('pointermove', v => { if (!ruch || !v.buttons) return; const x = v.clientX - ruch.x, y = v.clientY - ruch.y, w = ruch.od; ruch.byl ||= Math.hypot(x, y) > 5; if (ruch.byl) { kadr = { x: w.x - x / w.k, y: w.y - y / w.k, k: w.k }; rysujMape(); } });
+app.addEventListener('click', v => { if (ruch?.byl && v.target.closest('#plan')) { v.preventDefault(); v.stopPropagation(); } }, true);
+app.addEventListener('wheel', v => { const p = v.ctrlKey && v.target.closest('#plan'); if (!p) return; v.preventDefault(); const r = p.getBoundingClientRect(), x = v.clientX - r.left - r.width / 2, y = v.clientY - r.top - r.height / 2, w = widok, k = w.k * Math.exp(-Math.max(-30, Math.min(30, v.deltaY)) / 100); kadr = { x: w.x + x / w.k - x / k, y: w.y + y / w.k - y / k, k }; rysujMape(); }, { passive: false });
 // GitHub trzyma starą stronę w pamięci przeglądarki 10 minut, a otwarta karta nie odświeża się sama; app.js?v=… zmienia się przy każdej publikacji
 const nowaWersja = async () => { const h = await fetch(location.pathname, { cache: 'reload' }).then(r => r.text()).catch(() => ''), w = /src="(app\.js[^"]*)"/.exec(h)?.[1]; if (w && w !== $('script[src^="app.js"]').getAttribute('src') && !zajete()) powiedz('Jest nowa wersja strony.', 'Odśwież', 'swieza'); };
 document.addEventListener('visibilitychange', () => document.hidden || odswiez().then(nowaWersja));
