@@ -58,15 +58,19 @@ form:has([name=gdzie]):not(:has([name=gdzie]>[value=boczna]:checked)) .wiez{disp
 
 /* mapa miejsc: ciemna, jak we wzorze od Pawła */
 .swiat{background:#19141d;color:#f4eff6;border-radius:4px;padding:16px;display:grid;gap:14px}
-.gal{display:flex;flex-wrap:wrap;gap:8px} .gal button{min-height:44px;padding:0 18px;border:2px solid var(--k);border-radius:99px;font-weight:700} .gal button::before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--k);margin-right:8px} .gal button:first-child::before{display:none} .gal button[aria-pressed=true]{background:#f4eff6;color:#19141d}
+.gal,.gal>*{min-width:0} .gal .tyt{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px;margin-bottom:8px} .gal h3{margin:0;font-size:1rem} .gal .czworo+.tyt{margin-top:18px}
+.gal button{border:2px solid var(--k,#8d7f95);border-radius:99px;font-weight:700} .gal .prz{border-style:dashed} .gal button[aria-pressed=true]{background:#f4eff6;color:#19141d} .gal .tyt button{min-height:36px;padding:0 14px;font-size:.9rem}
+.czworo{display:grid;grid-template-columns:1fr 1fr;gap:8px} .czworo button{min-height:60px;padding:0 8px;border-width:3px;border-radius:4px;font:700 1.25rem/1.1 var(--head);overflow-wrap:anywhere} .czworo button:not([aria-pressed=true]){color:var(--k)}
+.reszta{display:grid;grid-template-rows:repeat(3,auto);grid-auto-flow:column;gap:8px;overflow-x:auto;padding:3px} .reszta button{min-height:44px;padding:0 13px;font-size:.92rem;font-weight:600;border-width:1.5px;white-space:nowrap}
 .czas{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px} .czas output{font:700 2.8rem/1 var(--head);min-width:2.1em;font-variant-numeric:tabular-nums} .czas button{min-height:44px;padding:0 18px;border-radius:99px;background:#4a2440;font-weight:700} .czas input#os{flex:1 1 220px;width:auto;min-height:44px;margin:0;padding:0;border:0;background:none;accent-color:#f4eff6;cursor:pointer}
 .mp{position:relative;min-width:0} #plan{display:block;width:100%;height:360px;background:#211a26;border-radius:4px;user-select:none} .mp.blisko #plan{cursor:grab;touch-action:none} .mp.blisko #plan:active{cursor:grabbing}
 #plan path{fill:none;stroke:#4b4052;stroke-width:1;vector-effect:non-scaling-stroke} #plan path.rz{stroke:#3f7f99;stroke-width:2.5}
 #plan .lin{stroke:var(--k);stroke-width:2} #plan .prz{stroke-dasharray:7 5} #plan .gr{fill:var(--k);stroke:#211a26} #plan .mi{cursor:pointer} #plan .mi>*{stroke:#211a26;stroke-width:2} #plan .mi .cel{fill:transparent;stroke:none} #plan .mi:hover .cel,#plan .tu .cel{stroke:#fff}
-#plan text{font-family:var(--sans);font-weight:600;fill:#f4eff6;paint-order:stroke;stroke:#211a26;stroke-width:4px;stroke-linejoin:round;pointer-events:none} #plan text.mia{fill:#a99bb0;font-weight:400} #plan text.rz{fill:#7cc0d8;font-weight:400} #plan circle.mia{fill:#a99bb0} #plan .skala{stroke:#f4eff6;stroke-width:2}
+#plan text{font-family:var(--sans);font-weight:600;fill:#f4eff6;paint-order:stroke;stroke:#211a26;stroke-width:4px;stroke-linejoin:round;pointer-events:none} #plan text.naz{fill:#d9cbe0;font-weight:400} #plan text.mia{fill:#a99bb0;font-weight:400} #plan text.rz{fill:#7cc0d8;font-weight:400} #plan circle.mia{fill:#a99bb0} #plan .skala{stroke:#f4eff6;stroke-width:2}
 .zoomy{position:absolute;right:10px;bottom:10px;display:flex;gap:8px} .zoomy button{width:44px;height:44px;border-radius:4px;background:#4a2440;font:700 1.3rem/1 var(--sans)}
 #spis{border:1px solid #4b4052;border-radius:4px;padding:14px 16px;overflow:auto;max-height:60vh} #spis h3{margin:0 0 4px} #spis li{padding:10px 0;border-top:1px solid #4b4052} #spis ul{margin-top:10px} #spis :is(a,button){color:#fff;font-weight:700;text-decoration:underline;text-align:left;min-height:32px} #spis small{display:block;color:#c0b2c7;font-size:.88rem} #spis li p{display:flex;gap:8px;font-size:.88rem;margin-top:6px} #spis .p-poszlaka i{color:var(--red)} #spis .p-prawdopodobne i{color:#111} .bez{color:#c0b2c7;font-size:.88rem;margin-top:12px}
 .opis{color:#c0b2c7;font-size:.84rem;max-width:110ch} .swiat :focus-visible{outline-color:var(--yel)}
+@media(min-width:720px){.czworo{grid-template-columns:repeat(4,1fr)} .czworo button{min-height:76px;font-size:1.7rem} .reszta{display:flex;flex-wrap:wrap;overflow:visible;padding:0} .reszta button{min-height:34px}}
 @media(min-width:1000px){.swiat{grid-template-columns:minmax(0,1fr) 330px;padding:22px} .swiat>:is(.gal,.czas,.opis){grid-column:1/-1} #plan{height:clamp(420px,72vh,760px)} #spis{height:0;min-height:100%;max-height:none}}
 
 /* drzewo: wcięcie = pokolenie wyżej */
@@ -111,4 +115,4 @@ details.pan{border-top:3px solid var(--ink);padding:10px 0} details.pan>summary{
 <body><main id="app"><p class="muted">Wczytuję…</p></main>
 <dialog id="okno"></dialog><dialog id="skan" aria-label="Dokument"></dialog>
 <div id="pasek" role="status" hidden></div>
-<script type="module" src="app.js?v=0af9b0ce"></script></body></html>
+<script type="module" src="app.js?v=38b2f360"></script></body></html>
