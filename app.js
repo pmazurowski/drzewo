@@ -49,7 +49,7 @@ async function sprawdz(sila) {
 const odswiez = sila => { wToku++; return kolej = kolej.then(() => sprawdz(sila)).finally(() => wToku--); };
 const zajete = () => okno.open || skan.open || Object.values(szkice).some(Boolean) && document.activeElement?.tagName === 'TEXTAREA';
 let zegar; const cicho = () => { pasek.hidden = true; delete pasek.dataset.siec; };
-const powiedz = (t, przycisk) => { clearTimeout(zegar); delete pasek.dataset.siec; pasek.innerHTML = e(t) + (przycisk ? `<button data-a="pokaz">${przycisk}</button>` : ''); pasek.hidden = false; if (!przycisk) zegar = setTimeout(() => pasek.dataset.siec || cicho(), 4500); };
+const powiedz = (t, przycisk, co = 'pokaz') => { clearTimeout(zegar); delete pasek.dataset.siec; pasek.innerHTML = e(t) + (przycisk ? `<button data-a="${co}">${przycisk}</button>` : ''); pasek.hidden = false; if (!przycisk) zegar = setTimeout(() => pasek.dataset.siec || cicho(), 4500); };
 
 // ---------- wejście ----------
 const BLEDY = { invalid_credentials: 'Zły mail albo hasło.', user_already_exists: 'Ten mail ma już konto. Zaloguj się.', email_exists: 'Ten mail ma już konto. Zaloguj się.', weak_password: 'Hasło jest za słabe. Wybierz dłuższe.', over_request_rate_limit: 'Za dużo prób. Spróbuj za kilka minut.', email_address_invalid: 'Sprawdź adres mail.' };
@@ -230,7 +230,7 @@ const POLA = { imie: 'imię i nazwisko', lata: 'lata', kim: 'kim jest', pewnosc:
 const nowe = (a = [], b = []) => a.filter(x => !b.some(y => rowne(x, y))).map(x => x.t);
 const zmienione = (a, b) => { const l = new Set([...nowe(b.fakty, a.fakty), ...nowe(a.fakty, b.fakty), ...Object.keys(POLA).filter(k => !rowne(a[k] || '', b[k] || '')).map(k => POLA[k])]); return l.size ? 'Zmieniono: ' + [...l].join(', ') : ''; };
 const A = {
-  rej: () => wejscie(true), log: () => wejscie(false), pokaz: () => { okno.close(); skan.close(); rysuj(); },
+  rej: () => wejscie(true), log: () => wejscie(false), pokaz: () => { okno.close(); skan.close(); rysuj(); }, swieza: () => location.reload(),
   wyloguj: async () => { await http('POST', '/auth/v1/logout?scope=local').catch(() => {}); zapiszSes(null); szkice = {}; otwarte.clear(); wejscie(); },
   filtr: b => { filtr = b.dataset.id; document.body.dataset.f = filtr; app.querySelectorAll('.filtr button').forEach(x => x.setAttribute('aria-pressed', x.dataset.id === filtr)); },
   skan: b => otworzSkan(b.dataset.id), zamknij: b => b.closest('dialog').close(),
@@ -300,6 +300,8 @@ addEventListener('pointerdown', v => { const o = lupa > 1 && v.pointerType === '
 addEventListener('pointermove', v => { if (!ciag || !v.buttons) return; const x = v.clientX - ciag.x, y = v.clientY - ciag.y; ciag.ruch ||= Math.hypot(x, y) > 5; if (ciag.ruch) ciag.o.scrollTo(ciag.sl - x, ciag.st - y); });
 app.addEventListener('dragstart', v => v.target.closest?.('.wach') && v.preventDefault());
 app.addEventListener('click', v => { if (ciag?.ruch && v.target.closest('.wach')) { v.preventDefault(); v.stopPropagation(); } }, true);
-document.addEventListener('visibilitychange', () => document.hidden || odswiez());
+// GitHub trzyma starą stronę w pamięci przeglądarki 10 minut, a otwarta karta nie odświeża się sama; app.js?v=… zmienia się przy każdej publikacji
+const nowaWersja = async () => { const h = await fetch(location.pathname, { cache: 'reload' }).then(r => r.text()).catch(() => ''), w = /src="(app\.js[^"]*)"/.exec(h)?.[1]; if (w && w !== $('script[src^="app.js"]').getAttribute('src') && !zajete()) powiedz('Jest nowa wersja strony.', 'Odśwież', 'swieza'); };
+document.addEventListener('visibilitychange', () => document.hidden || odswiez().then(nowaWersja));
 setInterval(() => document.hidden || wToku || odswiez(), 5000);
-if (SB_URL) odswiez(true); else app.innerHTML = '<div class="wej"><h1>Drzewo rodziny</h1><p style="margin-top:12px">Strona jest w przygotowaniu.</p></div>';
+if (SB_URL) odswiez(true).then(nowaWersja); else app.innerHTML = '<div class="wej"><h1>Drzewo rodziny</h1><p style="margin-top:12px">Strona jest w przygotowaniu.</p></div>';
