@@ -1,0 +1,234 @@
+import { SB_URL, SB_KEY } from './config.js';
+const $ = (s, r = document) => r.querySelector(s), app = $('#app'), okno = $('#okno'), skan = $('#skan'), pasek = $('#pasek');
+const e = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
+const PEW = { pewne: ['✓', 'Pewne'], prawdopodobne: ['~', 'Prawdopodobne'], poszlaka: ['?', 'Poszlaka'] };
+const pew = p => PEW[p] ? p : 'poszlaka', znak = (p, slowo = true) => `<span class="p p-${pew(p)}"><i aria-hidden="true">${PEW[pew(p)][0]}</i>${slowo ? PEW[pew(p)][1] : `<span class="vh">${PEW[pew(p)][1]}</span>`}</span>`;
+const data = t => new Date(t).toLocaleString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+// ---------- połączenie z bazą (bez bibliotek) ----------
+const LS = 'drzewo-sesja', czytaj = () => JSON.parse(localStorage.getItem(LS) || 'null');
+let ses = czytaj();
+const zapiszSes = j => { ses = j && { at: j.access_token, rt: j.refresh_token, exp: Date.now() + j.expires_in * 1000, id: j.user.id }; ses ? localStorage.setItem(LS, JSON.stringify(ses)) : localStorage.removeItem(LS); };
+async function http(metoda, sciezka, tresc, nagl = {}) {
+  const plik = tresc instanceof Blob;
+  const r = await fetch(SB_URL + sciezka, { method: metoda, body: plik ? tresc : tresc && JSON.stringify(tresc), cache: 'no-store',
+    headers: { apikey: SB_KEY, 'Content-Type': plik ? tresc.type : 'application/json', ...(ses && !sciezka.startsWith('/auth/v1/token') && { Authorization: 'Bearer ' + ses.at }), ...nagl } });
+  if (r.ok) return r;
+  const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch {}
+  throw Object.assign(new Error(j.msg || j.message || j.error_description || j.error || t.slice(0, 200) || 'Błąd ' + r.status), { status: r.status, kod: j.error_code || j.code });
+}
+async function swieza() {                                  // token odświeża jedna karta naraz, reszta bierze gotowy
+  if (!ses || ses.exp - Date.now() > 60000) return;
+  await navigator.locks.request(LS, async () => {
+    ses = czytaj(); if (!ses || ses.exp - Date.now() > 60000) return;
+    try { zapiszSes(await (await http('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: ses.rt })).json()); }
+    catch (x) { if (x.status >= 400 && x.status < 500 && x.status !== 429) zapiszSes(null); throw x; }
+  });
+}
+async function api(...a) { await swieza(); const t = await (await http(...a)).text(); return t ? JSON.parse(t) : null; }
+const R = '/rest/v1/', zwroc = { Prefer: 'return=representation' };
+
+// ---------- stan i odświeżanie co 5 s ----------
+let ja = null, wszystko = [], kom = [], konta = [], wersja, ekran = '', filtr = '', otwarte = new Set(), szkice = {}, czeka = false, kolej = Promise.resolve(), wToku = 0;
+const osoby = () => wszystko.filter(x => x.kind === 'osoba' && !x.deleted), doki = () => wszystko.filter(x => x.kind === 'dokument' && !x.deleted).sort((a, b) => String(a.data.rok).localeCompare(String(b.data.rok)));
+const wez = id => wszystko.find(x => x.id === id), slot = n => osoby().find(x => +x.data.slot === n);
+async function sprawdz(sila) {
+  try {
+    ses = czytaj(); if (!ses) return wejscie();
+    const v = await api('POST', R + 'rpc/wersja', {});
+    if (v === null) { ja = null; wersja = undefined; wszystko = []; kom = []; konta = []; return poczekalnia(); }
+    if (sila || v !== wersja) {
+      // ponytail: przy zmianie pobieram całość; baza oddaje najwyżej 1000 wierszy naraz, stronicowanie dopiero, gdy tylu dobijecie
+      const [p, i, k] = await Promise.all([api('GET', R + 'profiles?select=*&order=created_at'), api('GET', R + 'items?select=*&order=id'), api('GET', R + 'comments?select=*&order=created_at')]);
+      ja = p.find(x => x.id === ses.id); konta = p; wszystko = i; kom = k; wersja = v;
+      if (ekran === 'drzewo' && zajete()) { czeka = true; powiedz('Są nowe wpisy.', 'Pokaż'); } else rysuj();
+    }
+    if (pasek.dataset.siec) cicho();
+  } catch (x) { if (!czytaj()) return wejscie(); console.warn(x); if (x.status === 401) localStorage.setItem(LS, JSON.stringify({ ...ses, exp: 0 })); if (!pasek.dataset.siec) { powiedz('Brak połączenia, próbuję dalej…'); pasek.dataset.siec = 1; } if (!ekran) app.innerHTML = '<p class="muted">Brak połączenia. Próbuję dalej…</p>'; }
+}
+const odswiez = sila => { wToku++; return kolej = kolej.then(() => sprawdz(sila)).finally(() => wToku--); };
+const zajete = () => okno.open || skan.open || Object.values(szkice).some(Boolean) && document.activeElement?.tagName === 'TEXTAREA';
+let zegar; const cicho = () => { pasek.hidden = true; delete pasek.dataset.siec; };
+const powiedz = (t, przycisk) => { clearTimeout(zegar); delete pasek.dataset.siec; pasek.innerHTML = e(t) + (przycisk ? `<button data-a="pokaz">${przycisk}</button>` : ''); pasek.hidden = false; if (!przycisk) zegar = setTimeout(() => pasek.dataset.siec || cicho(), 4500); };
+
+// ---------- wejście ----------
+const BLEDY = { invalid_credentials: 'Zły mail albo hasło.', user_already_exists: 'Ten mail ma już konto. Zaloguj się.', email_exists: 'Ten mail ma już konto. Zaloguj się.', weak_password: 'Hasło jest za słabe. Wybierz dłuższe.', over_request_rate_limit: 'Za dużo prób. Spróbuj za kilka minut.', email_address_invalid: 'Sprawdź adres mail.' };
+const pole = (n, t, inne = '') => `<label>${t}<input name="${n}" required ${inne}></label>`;
+function wejscie(rej) {
+  const tryb = rej ? 'rejestracja' : 'logowanie'; if (ekran === tryb || (rej === undefined && ekran === 'rejestracja')) return; ekran = tryb; ja = null; wszystko = []; kom = []; konta = []; wersja = undefined; okno.close(); skan.close(); obrazy.forEach(u => u.then(URL.revokeObjectURL, () => {})); obrazy.clear();
+  app.innerHTML = `<div class="wej"><p class="eyebrow">Strona prywatna</p><h1>Drzewo rodziny</h1><form class="card" data-f="${tryb}" style="margin-top:18px">
+    ${rej ? pole('first_name', 'Imię', 'autocomplete="given-name" maxlength="60"') + pole('last_name', 'Nazwisko', 'autocomplete="family-name" maxlength="60"') + pole('phone', 'Telefon', 'type="tel" autocomplete="tel" maxlength="30"') : ''}
+    ${pole('email', 'Mail', 'type="email" autocomplete="email"')}${pole('password', rej ? 'Wymyśl hasło (min. 8 znaków)' : 'Hasło', `type="password" ${rej ? 'minlength="8" autocomplete="new-password"' : 'autocomplete="current-password"'}`)}
+    <p class="blad" role="alert" hidden></p><div class="btns"><button class="btn pri">${rej ? 'Załóż konto' : 'Zaloguj się'}</button><button type="button" class="btn" data-a="${rej ? 'log' : 'rej'}">${rej ? 'Mam już konto' : 'Zarejestruj się'}</button></div></form>
+    <p class="muted small">${rej ? 'Po rejestracji właściciel strony musi Cię wpuścić. Mail i telefon widzi tylko on.' : 'Nie pamiętasz hasła? Napisz do właściciela strony: usunie stare konto i założysz nowe. Twoje wpisy zostaną.'}</p></div>`;
+}
+function poczekalnia() {
+  if (ekran === 'czeka') return; ekran = 'czeka'; okno.close(); skan.close();
+  app.innerHTML = `<div class="wej"><p class="eyebrow">Konto założone</p><h1>Jeszcze chwila</h1><div class="card uwaga" style="margin-top:18px"><p><b>Czekasz na wpuszczenie.</b></p><p>Daj znać właścicielowi strony, że konto jest gotowe. Gdy Cię wpuści, drzewo otworzy się tu samo.</p></div><button class="btn" data-a="wyloguj">Wyloguj</button></div>`;
+}
+
+// ---------- rysowanie ----------
+const KTO = n => n === 1 ? '' : n === 2 ? 'tata' : n === 3 ? 'mama' : (n % 2 ? 'mama' : 'tata') + ': ' + (slot(n >> 1)?.data.imie || '?');
+const wpisy = id => kom.filter(k => k.item_id === id && !k.deleted);
+const komentarze = (id, tytul = 'Komentarze i poszlaki') => `<div class="kom"><h4>${tytul}</h4><ul>${wpisy(id).map(k => `<li class="${k.kind}">${k.kind === 'poszlaka' ? znak('poszlaka') + '<br>' : ''}${e(k.body)}<small><span>${e(k.author_name)} · ${data(k.created_at)}</span>${ja.is_owner ? `<button class="lnk" data-a="kom-kosz" data-id="${k.id}">Do kosza</button>` : ''}</small></li>`).join('')}</ul>
+  <form data-f="kom" data-id="${e(id)}"><textarea name="body" required maxlength="4000" aria-label="Treść wpisu" placeholder="Co wiesz i skąd to wiesz?">${e(szkice[id])}</textarea><div><label><input type="radio" name="kind" value="komentarz" checked>Komentarz</label><label><input type="radio" name="kind" value="poszlaka">Poszlaka</label><button class="btn">Dodaj</button></div></form></div>`;
+const kafel = d => `<button class="dok s-${pew(d.data.pewnosc)}" data-a="skan" data-id="${e(d.id)}"><img alt="" data-skan="${e(d.data.mini || '')}"><span><b>${e(d.data.tytul)}</b>${znak(d.data.pewnosc)}</span></button>`;
+function karta(x) {
+  const d = x.data, moje = doki().filter(k => (k.data.osoby || []).includes(x.id)), ile = wpisy(x.id).length;
+  return `<details class="os s-${pew(d.pewnosc)}" id="o-${e(x.id)}" ${otwarte.has(x.id) ? 'open' : ''}><summary>${znak(d.pewnosc, false)}<span class="nm"><b>${e(d.imie)}</b><small>${e([d.lata, d.kim].filter(Boolean).join(' · '))}</small></span>${ile ? `<span class="ile" title="Komentarze i poszlaki">${ile}</span>` : ''}</summary>
+  <div class="tresc"><dl>${(d.fakty || []).map(f => `<div class="fakt s-${pew(f.p)}"><dt>${e(f.t)}${znak(f.p)}</dt><dd>${e(f.w)}${f.z ? `<small>Źródło: ${e(f.z)}</small>` : ''}</dd></div>`).join('')}</dl>${d.notatka ? `<p style="margin-top:10px;white-space:pre-wrap">${e(d.notatka)}</p>` : ''}
+  ${moje.length ? `<h4>Dokumenty</h4><div class="doki">${moje.map(kafel).join('')}</div>` : ''}${komentarze(x.id)}
+  ${ja.is_owner ? `<div class="btns"><button class="btn" data-a="edytuj" data-id="${e(x.id)}">Edytuj</button><button class="btn" data-a="historia" data-id="${e(x.id)}">Historia</button><button class="btn zle" data-a="kosz" data-id="${e(x.id)}">Do kosza</button></div>` : ''}</div></details>`;
+}
+const plus = (n, t) => ja.is_owner ? `<button data-a="nowa" data-slot="${n}">${t}</button>` : '';
+function galaz(n) {
+  const x = slot(n); if (!x) return '';
+  const t = 2 * n, m = t + 1, im = x.data.imie.split(' ')[0];
+  const wyzej = slot(t) || slot(m) ? [[t, 'Tata'], [m, 'Mama']].map(([k, s]) => slot(k) ? galaz(k) : `<li><div class="brak"><span>${s} (${e(im)}): jeszcze nie wiemy</span>${plus(k, 'Dodaj')}</div></li>`).join('')
+    : `<li><div class="brak"><span>Rodzice (${e(im)}): jeszcze nie wiemy</span><span>${plus(t, 'Dodaj tatę')} ${plus(m, 'Dodaj mamę')}</span></div></li>`;
+  return `<li>${karta(x)}<ul>${wyzej}</ul></li>`;
+}
+function wachlarz() {
+  const naj = Math.max(1, ...osoby().map(x => +x.data.slot || 0)), G = Math.min(7, Math.max(4, Math.floor(Math.log2(naj)))), r0 = 23, grub = g => g < 3 ? 26 : (197 - r0 - 52) / (G - 2);   // zewnętrzne pierścienie szersze: imiona idą tam promieniście
+  const od = g => { let r = r0; for (let i = 1; i < g; i++) r += grub(i); return r; };
+  const pkt = (r, a) => `${(200 + r * Math.cos(a)).toFixed(1)} ${(200 + r * Math.sin(a)).toFixed(1)}`;
+  const jeden = n => {
+    const g = Math.floor(Math.log2(n)), k = 2 ** g, kat = Math.PI / k, a = Math.PI + (n - k) * kat, b = a + kat, x = slot(n), r = od(g), R2 = r + grub(g), s = (a + b) / 2, im = x?.data.imie.split(' ')[0] || '';
+    const font = g ? Math.min(11, ((g > 2 ? grub(g) : kat * (r + R2) / 2) - 4) / (im.length * .47)).toFixed(1) : 11;
+    const ksztalt = g ? `M${pkt(r, a)}A${r} ${r} 0 0 1 ${pkt(r, b)}L${pkt(R2, b)}A${R2} ${R2} 0 0 0 ${pkt(R2, a)}Z` : `M${pkt(r0, Math.PI)}A${r0} ${r0} 0 0 1 ${pkt(r0, 2 * Math.PI)}Z`;
+    if (!x) return `<path class="pusty" d="${ksztalt}"/>`;
+    let obr = s * 180 / Math.PI + (g > 2 ? 0 : 90); if (g > 2 && obr < 270) obr += 180;
+    const [tx, ty] = pkt(g ? (r + R2) / 2 : 11, g ? s : 1.5 * Math.PI).split(' ');
+    return `<a href="#o-${e(x.id)}" class="s-${pew(x.data.pewnosc)}" aria-label="${e(x.data.imie)}, ${PEW[pew(x.data.pewnosc)][1].toLowerCase()}"><path d="${ksztalt}"/><text x="${tx}" y="${ty}" style="font-size:${font}px" transform="rotate(${g ? obr.toFixed(1) : 0} ${tx} ${ty})">${e(im)}</text></a>`;
+  };
+  return `<svg class="wach" viewBox="0 0 400 204" role="group" aria-label="Wachlarz przodków. Dotknij pola, żeby przejść do osoby.">${Array.from({ length: 2 ** (G + 1) - 1 }, (_, i) => jeden(i + 1)).join('')}</svg>`;
+}
+const ileCzego = (n, a, b, c) => `${n} ${n === 1 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c}`;
+const grupy = rodzaj => { const m = new Map(); osoby().filter(x => x.data.miejsce === rodzaj).forEach(x => m.set(x.data.grupa || 'Inne', [...m.get(x.data.grupa || 'Inne') || [], x])); return [...m].map(([g, l]) => `<h3>${e(g)}</h3><div class="lista">${l.sort((a, b) => (a.data.nr || 0) - (b.data.nr || 0)).map(karta).join('')}</div>`).join(''); };
+function rysuj() {
+  ekran = 'drzewo'; czeka = false; if (!pasek.dataset.siec) cicho();
+  const przodkowie = osoby().filter(x => +x.data.slot), nowi = konta.filter(k => !k.approved), W = ja.is_owner, kosz = [...wszystko, ...kom].filter(x => x.deleted), y = scrollY;
+  app.innerHTML = `<header class="gora"><p class="eyebrow"><span>${ileCzego(przodkowie.length, 'osoba', 'osoby', 'osób')} · ${ileCzego(doki().length, 'dokument', 'dokumenty', 'dokumentów')}</span><button class="lnk" data-a="wyloguj">Wyloguj</button></p><h1>Drzewo rodziny</h1></header>
+  ${W && nowi.length ? `<div class="card uwaga" style="margin-top:14px"><h3 style="margin-top:0">Czekają na wpuszczenie: ${nowi.length}</h3>${nowi.map(konto).join('')}</div>` : ''}
+  <div class="filtr" role="group" aria-label="Pokaż informacje">${[['', 'Wszystko'], ...Object.entries(PEW).map(([k, v]) => [k, k === 'poszlaka' ? 'Poszlaki' : v[1]])].map(([k, t]) => `<button data-a="filtr" data-id="${k}" aria-pressed="${filtr === k}">${k ? znak(k, false) : ''}${t}</button>`).join('')}</div>
+  ${wachlarz()}
+  <section class="drzewo"><h2>Drzewo</h2><p class="lead">Każde wcięcie to pokolenie wyżej. Dotknij osoby, żeby zobaczyć szczegóły, dokumenty i komentarze.</p><ul>${galaz(1) || `<li><div class="brak">Pusto. ${W ? 'Wczytaj pliki na dole strony.' : ''}</div></li>`}</ul></section>
+  <section><h2>Kuzyni i boczne gałęzie</h2><p class="lead">Rodzeństwo Twoich przodków. Ich dzieci i wnuki to potencjalni kuzyni. Żyjących kuzynów jeszcze nie znamy z nazwiska.</p>${grupy('boczna')}</section>
+  <section><h2>Tropy do sprawdzenia</h2><p class="lead">Kandydaci z ksiąg. Pasują częściowo, więc nie ma ich w drzewie.</p>${grupy('kandydat')}</section>
+  <section><h2>Dokumenty</h2><p class="lead">Skan i tłumaczenie obok siebie.</p><div class="doki">${doki().map(kafel).join('')}</div>${W ? '<div class="btns"><button class="btn" data-a="nowy-dok">Dodaj dokument</button></div>' : ''}</section>
+  <section><h2>Dopisz coś od siebie</h2><p class="lead">Dla informacji, które nie pasują do żadnej osoby powyżej.</p>${komentarze('ogolne', 'Wpisy ogólne')}</section>
+  ${W ? `<section><h2>Tylko dla Ciebie</h2><div class="btns" style="margin:0 0 14px"><button class="btn" data-a="nowa">Dodaj osobę</button></div>
+    <details class="pan" data-p="konta"><summary>Osoby z dostępem (${konta.length - nowi.length})</summary>${konta.filter(k => k.approved).map(konto).join('')}</details>
+    <details class="pan" data-p="kosz"><summary>Kosz (${kosz.length})</summary>${kosz.map(x => `<div class="brak" style="margin-top:8px"><span>${e(x.data ? x.data.imie || x.data.tytul : x.author_name + ': ' + x.body.slice(0, 90))}</span><button data-a="${x.data ? 'przywroc' : 'kom-wroc'}" data-id="${e(x.id)}">Przywróć</button></div>`).join('') || '<p class="muted">Pusty.</p>'}</details>
+    <details class="pan" data-p="pliki"><summary>Pliki i kopia</summary><p class="small">Wczytaj z folderu <b>drzewo-genealogiczne</b>: zaznacz plik drzewo.json i skany. Wpisów poprawionych przez Ciebie na stronie wczytywanie nie zmienia.</p><div class="btns"><label class="btn pri" style="margin:0">Wczytaj pliki<input type="file" id="wczytaj" multiple accept=".json,.jpg,.jpeg,.png,.webp" style="position:absolute;opacity:0;width:1px;height:1px"></label><button class="btn" data-a="kopia">Pobierz kopię</button></div><p id="wynik" class="small" role="status" style="white-space:pre-wrap;margin-top:10px"></p></details></section>` : ''}`;
+  document.body.dataset.f = filtr; app.querySelectorAll('.pan').forEach(p => p.open = otwarte.has('pan-' + p.dataset.p)); scrollTo({ top: y, behavior: 'instant' }); obrazki(app);
+}
+const konto = k => `<div class="brak" style="margin-top:8px;color:var(--ink);border-style:solid"><span><b>${e(k.first_name)} ${e(k.last_name)}</b><br><span class="small">${e(k.email)} · ${e(k.phone)}</span></span>${k.is_owner ? '<span class="muted">właściciel</span>' : `<span>${k.approved ? `<button data-a="odbierz" data-id="${k.id}">Odbierz dostęp</button>` : `<button class="btn pri" style="text-decoration:none;color:var(--ink)" data-a="wpusc" data-id="${k.id}">Wpuść</button>`} <button data-a="usun-konto" data-id="${k.id}">Usuń konto</button></span>`}</div>`;
+
+// ---------- skany (prywatne: pobierane z tokenem) ----------
+const obrazy = new Map();
+const obraz = s => { if (!obrazy.has(s)) { const p = swieza().then(() => http('GET', '/storage/v1/object/authenticated/skany/' + encodeURIComponent(s))).then(r => r.blob()).then(URL.createObjectURL); p.catch(() => obrazy.delete(s)); obrazy.set(s, p); } return obrazy.get(s); };
+const widac = new IntersectionObserver(l => l.forEach(x => { if (x.isIntersecting) { widac.unobserve(x.target); obraz(x.target.dataset.skan).then(u => x.target.src = u, () => {}); } }), { rootMargin: '300px' });
+const obrazki = r => r.querySelectorAll('img[data-skan]').forEach(i => i.dataset.skan && widac.observe(i));
+function otworzSkan(id) {
+  const d = wez(id).data; let zoom = 1;
+  skan.innerHTML = `<div class="sk"><header><b>${e(d.tytul)}</b><button data-z="0.67" aria-label="Pomniejsz">−</button><button data-z="1.5" aria-label="Powiększ">+</button><button data-a="zamknij" aria-label="Zamknij">×</button></header><div class="obraz" tabindex="0" aria-label="Skan"><p style="color:#fff;padding:16px">Wczytuję skan…</p></div>
+    <div class="tekst"><h4>${znak(d.pewnosc)}</h4>${[['Uwagi', d.uwagi], ['Tłumaczenie', d.tlumaczenie], ['Oryginał (odpis)', d.oryginal], ['Źródło', d.zrodlo]].filter(x => x[1]).map(([t, w]) => `<h3>${t}</h3><p class="t">${e(w)}</p>`).join('')}${/^https:\/\//.test(d.link || '') ? `<p style="margin-top:8px"><a href="${e(d.link)}" target="_blank" rel="noopener noreferrer">Otwórz w archiwum</a></p>` : ''}${komentarze(id)}${ja.is_owner ? `<div class="btns"><button class="btn" data-a="edytuj" data-id="${e(id)}">Edytuj</button><button class="btn" data-a="historia" data-id="${e(id)}">Historia</button><button class="btn zle" data-a="kosz" data-id="${e(id)}">Do kosza</button></div>` : ''}</div></div>`;
+  const o = $('.obraz', skan); if (!skan.open) skan.showModal();
+  const ustaw = (nowy, px = .5, py = .5) => { const i = $('img', o); if (!i) return; nowy = Math.min(8, Math.max(.4, nowy)); const k = nowy / zoom, x = o.scrollLeft + o.clientWidth * px, y = o.scrollTop + o.clientHeight * py; zoom = nowy; i.style.width = zoom * 100 + '%'; o.scrollLeft = x * k - o.clientWidth * px; o.scrollTop = y * k - o.clientHeight * py; };
+  if (d.skan) obraz(d.skan).then(u => { o.innerHTML = `<img alt="Skan: ${e(d.tytul)}" src="${u}">`; }, () => o.innerHTML = '<p style="color:#fff;padding:16px">Nie udało się wczytać skanu.</p>'); else o.innerHTML = '<p style="color:#fff;padding:16px">Ten dokument nie ma jeszcze skanu.</p>';
+  skan.querySelectorAll('[data-z]').forEach(b => b.onclick = () => ustaw(zoom * b.dataset.z));
+  o.ondblclick = v => { const r = o.getBoundingClientRect(); ustaw(zoom > 1 ? 1 : 2.5, (v.clientX - r.left) / r.width, (v.clientY - r.top) / r.height); };
+}
+
+// ---------- edycja (tylko właściciel; baza i tak odrzuci każdego innego) ----------
+const wybor = (n, t, l, w) => `<label>${t}<select name="${n}">${l.map(([k, s]) => `<option value="${e(k)}" ${String(k) === String(w ?? '') ? 'selected' : ''}>${e(s)}</option>`).join('')}</select></label>`;
+const pewWybor = w => wybor('pewnosc', 'Pewność', Object.entries(PEW).map(([k, v]) => [k, v[1]]), pew(w));
+const wart = (n, t, w, inne = '') => `<label>${t}<input name="${n}" value="${e(w)}" ${inne}></label>`, tekst = (n, t, w, h = 3) => `<label>${t}<textarea name="${n}" rows="${h}">${e(w)}</textarea></label>`;
+const rzad = (f = {}) => `<div class="rzad" data-fakt>${wart('t', 'Co (np. Urodzenie)', f.t)}${wart('w', 'Informacja', f.w)}<div class="dwa">${pewWybor(f.p)}${wart('z', 'Źródło', f.z)}</div><button type="button" class="lnk" data-a="rzad-usun">Usuń tę informację</button></div>`;
+function formularz(id, rodzaj, slotNowy) {
+  const x = wez(id), d = x?.data || { pewnosc: 'poszlaka', slot: slotNowy, miejsce: slotNowy ? '' : 'boczna' };
+  const wolne = osoby().filter(o => +o.data.slot).flatMap(o => [2 * o.data.slot, 2 * o.data.slot + 1]).filter(n => !slot(n));
+  const miejsca = [...(x && +d.slot ? [['s' + d.slot, 'Zostaje: ' + (KTO(+d.slot) || 'początek drzewa')]] : []), ...wolne.map(n => ['s' + n, 'W drzewie, ' + KTO(n)]), ['boczna', 'Kuzyni i boczne gałęzie'], ['kandydat', 'Tropy do sprawdzenia'], ...(osoby().length ? [] : [['s1', 'Początek drzewa']])];
+  okno.innerHTML = `<form data-f="${rodzaj}" data-id="${e(id || '')}" data-wer="${e(x?.synced_at || '')}"><h2>${x ? 'Edytuj' : rodzaj === 'osoba' ? 'Nowa osoba' : 'Nowy dokument'}</h2>${rodzaj === 'osoba'
+    ? wart('imie', 'Imię i nazwisko', d.imie, 'required') + wart('lata', 'Lata (np. 1886–1962)', d.lata) + wart('kim', 'Kim jest (np. prababcia)', d.kim) + pewWybor(d.pewnosc) + wybor('gdzie', 'Miejsce', miejsca, +d.slot ? 's' + d.slot : d.miejsce) + wart('grupa', 'Grupa (dla kuzynów i tropów)', d.grupa) + `<h4>Informacje</h4><div id="fakty">${(d.fakty || [{}]).map(rzad).join('')}</div><button type="button" class="btn" data-a="rzad-dodaj" style="margin-top:10px">Dodaj informację</button>` + tekst('notatka', 'Notatka', d.notatka)
+    : wart('tytul', 'Tytuł', d.tytul, 'required') + wart('rok', 'Rok', d.rok) + pewWybor(d.pewnosc) + `<label>${d.skan ? 'Zmień skan (zostaw puste, żeby nie zmieniać)' : 'Skan'}<br><input type="file" name="plik" accept="image/jpeg,image/png,image/webp"></label><h4>Kogo dotyczy</h4><div class="wyb">${osoby().map(o => `<label><input type="checkbox" name="osoby" value="${e(o.id)}" ${(d.osoby || []).includes(o.id) ? 'checked' : ''}>${e(o.data.imie)}</label>`).join('')}</div>` + tekst('tlumaczenie', 'Tłumaczenie', d.tlumaczenie, 7) + tekst('oryginal', 'Oryginał (odpis)', d.oryginal, 5) + tekst('uwagi', 'Uwagi', d.uwagi) + wart('zrodlo', 'Źródło', d.zrodlo) + wart('link', 'Link do archiwum (https://…)', d.link)}
+    <p class="blad" role="alert" hidden></p><div class="btns"><button class="btn pri">Zapisz</button><button type="button" class="btn" data-a="zamknij">Anuluj</button></div></form>`;
+  if (!okno.open) okno.showModal(); okno.scrollTop = 0;
+}
+async function miniatura(plik) {
+  const b = await createImageBitmap(plik), k = Math.min(1, 640 / b.width), c = new OffscreenCanvas(b.width * k, b.height * k); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); return c.convertToBlob({ type: 'image/jpeg', quality: .8 });
+}
+async function wgrajSkan(id, plik) {                     // nowa nazwa przy każdej zmianie: stary skan zostaje dla Historii
+  const s = `${id}-${Date.now()}`, n = { skan: s + '.' + plik.type.split('/')[1].replace('jpeg', 'jpg'), mini: s + '-mini.jpg' };
+  await api('POST', '/storage/v1/object/skany/' + n.skan, plik); await api('POST', '/storage/v1/object/skany/' + n.mini, await miniatura(plik)); return n;
+}
+const zapisz = (id, d, wer) => wer ? api('PATCH', `${R}items?id=eq.${encodeURIComponent(id)}&synced_at=eq.${encodeURIComponent(wer)}`, { data: d }, zwroc).then(r => { if (!r.length) throw new Error('Ten wpis zmienił się w międzyczasie na innym urządzeniu. Zamknij okno i otwórz go jeszcze raz.'); }) : api('POST', R + 'items', { id, kind: d.tytul ? 'dokument' : 'osoba', data: d });
+const nowyId = t => (t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/gi, 'l').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'wpis') + '-' + Date.now().toString(36);
+const uloz = o => Array.isArray(o) ? o.map(uloz) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map(k => [k, uloz(o[k])])) : o, rowne = (a, b) => JSON.stringify(uloz(a)) === JSON.stringify(uloz(b));
+async function wczytaj(pliki) {
+  const w = $('#wynik'), j = pliki.find(f => f.name.endsWith('.json')); if (!j) return w.textContent = 'Zaznacz też plik drzewo.json.';
+  const lista = JSON.parse(await j.text()).wpisy, licz = { nowe: 0, zmienione: 0, 'bez zmian': 0, 'pominięte, bo poprawione na stronie albo w Koszu': 0 }, brak = [];
+  for (const [i, p] of lista.entries()) {
+    w.textContent = `Wczytuję ${i + 1} z ${lista.length}…`; const { plik, ...d } = p.data, x = wez(p.id);
+    if (x && (x.data.reczne || x.deleted)) { licz['pominięte, bo poprawione na stronie albo w Koszu']++; continue; }
+    if (x?.data.skan) Object.assign(d, { skan: x.data.skan, mini: x.data.mini });
+    if (plik && !d.skan) { const f = pliki.find(f => f.name.normalize() === plik.normalize()); if (f) Object.assign(d, await wgrajSkan(p.id, f)); else brak.push(plik); }
+    if (x && rowne(x.data, d)) { licz['bez zmian']++; continue; }
+    await zapisz(p.id, d, x?.synced_at); licz[x ? 'zmienione' : 'nowe']++;
+  }
+  await odswiez(true); $('#wynik').textContent = 'Gotowe. ' + Object.entries(licz).filter(x => x[1]).map(([k, v]) => `${k}: ${v}`).join(', ') + '.' + (brak.length ? `\nBrakuje skanów (zaznacz je i wczytaj jeszcze raz):\n${brak.join('\n')}` : '');
+}
+
+// ---------- obsługa ----------
+const A = {
+  rej: () => wejscie(true), log: () => wejscie(false), pokaz: () => { okno.close(); skan.close(); rysuj(); },
+  wyloguj: async () => { await http('POST', '/auth/v1/logout?scope=local').catch(() => {}); zapiszSes(null); szkice = {}; otwarte.clear(); wejscie(); },
+  filtr: b => { filtr = b.dataset.id; document.body.dataset.f = filtr; app.querySelectorAll('.filtr button').forEach(x => x.setAttribute('aria-pressed', x.dataset.id === filtr)); },
+  skan: b => otworzSkan(b.dataset.id), zamknij: b => b.closest('dialog').close(),
+  edytuj: b => formularz(b.dataset.id, wez(b.dataset.id).kind), nowa: b => formularz(null, 'osoba', +b.dataset.slot || 0), 'nowy-dok': () => formularz(null, 'dokument'),
+  'rzad-dodaj': () => $('#fakty').insertAdjacentHTML('beforeend', rzad()), 'rzad-usun': b => b.closest('.rzad').remove(),
+  kosz: async b => { const x = wez(b.dataset.id); if (+x.data.slot && (slot(2 * x.data.slot) || slot(2 * x.data.slot + 1))) return powiedz('Najpierw przenieś rodziców tej osoby, inaczej znikną z drzewa.'); await api('PATCH', R + 'items?id=eq.' + encodeURIComponent(x.id), { deleted: true }); skan.close(); await odswiez(true); powiedz('W Koszu. Przywrócisz na dole strony.'); },
+  przywroc: async b => { const x = wez(b.dataset.id); if (+x.data.slot && slot(+x.data.slot)) return powiedz('To miejsce w drzewie zajmuje już ktoś inny.'); await api('PATCH', R + 'items?id=eq.' + encodeURIComponent(x.id), { deleted: false }); await odswiez(true); },
+  'kom-kosz': b => api('PATCH', R + 'comments?id=eq.' + b.dataset.id, { deleted: true }).then(() => { b.closest('li').remove(); return odswiez(true); }), 'kom-wroc': b => api('PATCH', R + 'comments?id=eq.' + b.dataset.id, { deleted: false }).then(() => odswiez(true)),
+  wpusc: b => api('PATCH', R + 'profiles?id=eq.' + b.dataset.id, { approved: true }).then(() => odswiez(true)), odbierz: b => api('PATCH', R + 'profiles?id=eq.' + b.dataset.id, { approved: false }).then(() => odswiez(true)),
+  'usun-konto': b => confirm('Usunąć to konto na stałe? Wpisy tej osoby zostaną z jej podpisem.') && api('POST', R + 'rpc/usun_konto', { kto: b.dataset.id }).then(() => odswiez(true)),
+  historia: async b => { const h = await api('GET', `${R}items_history?id=eq.${encodeURIComponent(b.dataset.id)}&order=synced_at.desc&limit=50`); okno.innerHTML = `<h2>Historia</h2>${h.map((v, i) => `<div class="card"><p><b>${data(v.synced_at)}</b>${v.deleted ? ' · w Koszu' : ''}</p><p class="small" style="white-space:pre-wrap">${e(v.data.imie ? [v.data.imie, v.data.lata, v.data.kim, ...(v.data.fakty || []).map(f => `${f.t}: ${f.w}`), v.data.notatka].filter(Boolean).join('\n') : [v.data.tytul, v.data.tlumaczenie?.slice(0, 300)].filter(Boolean).join('\n'))}</p><button class="btn" data-h="${i}" style="margin-top:8px">Przywróć tę wersję</button></div>`).join('') || '<p>Brak wcześniejszych wersji.</p>'}<div class="btns"><button class="btn" data-a="zamknij">Zamknij</button></div>`;
+    okno.querySelectorAll('[data-h]').forEach(g => g.onclick = () => proba(async () => { const x = wez(b.dataset.id), st = h[g.dataset.h].data; if (+st.slot && slot(+st.slot) && slot(+st.slot).id !== x.id) throw new Error('To miejsce w drzewie zajmuje już ktoś inny.'); await zapisz(x.id, { ...st, reczne: true }, x.synced_at); okno.close(); skan.close(); await odswiez(true); })); if (!okno.open) okno.showModal(); },
+  kopia: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ kopia: new Date().toISOString(), wpisy: wszystko, komentarze: kom }, null, 1)], { type: 'application/json' })); a.download = `drzewo-kopia-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
+};
+const F = {
+  async logowanie(f) { zapiszSes(await (await http('POST', '/auth/v1/token?grant_type=password', { email: f.email.trim(), password: f.password })).json()); await odswiez(true); },
+  async rejestracja(f) {
+    if (f.phone.replace(/\D/g, '').length < 9) throw new Error('Podaj pełny numer telefonu (co najmniej 9 cyfr).'); if (!f.first_name.trim() || !f.last_name.trim()) throw new Error('Podaj imię i nazwisko.');
+    const j = await (await http('POST', '/auth/v1/signup', { email: f.email.trim(), password: f.password, data: { first_name: f.first_name.trim(), last_name: f.last_name.trim(), phone: f.phone.trim() } })).json();
+    if (!j.access_token) throw new Error('Konto powstało, ale baza czeka na potwierdzenie maila. Właściciel musi wyłączyć „Confirm email”.'); zapiszSes(j); await odswiez(true);
+  },
+  async kom(f, el) { const id = el.dataset.id; await api('POST', R + 'comments', { item_id: id, kind: f.kind, body: f.body.trim() }); delete szkice[id]; const wSkanie = skan.open; el.reset(); document.activeElement?.blur(); await odswiez(true); if (wSkanie) { rysuj(); otworzSkan(id); } powiedz('Dodane.'); },
+  async osoba(f, el) {
+    const x = wez(el.dataset.id), s = /^s(\d+)$/.exec(f.gdzie), fakty = [...el.querySelectorAll('[data-fakt]')].map(r => Object.fromEntries([['t', 't'], ['w', 'w'], ['p', 'pewnosc'], ['z', 'z']].map(([k, n]) => [k, $(`[name=${n}]`, r).value.trim()]))).filter(r => r.w);
+    if (x && +x.data.slot && !(s && +s[1] === +x.data.slot) && (slot(2 * x.data.slot) || slot(2 * x.data.slot + 1))) throw new Error('Ta osoba ma w drzewie rodziców. Najpierw przenieś ich.');
+    const glowna = el.querySelector(':scope > label > [name=pewnosc]').value;
+    await zapisz(x?.id || nowyId(f.imie), { ...x?.data, imie: f.imie.trim(), lata: f.lata.trim(), kim: f.kim.trim(), pewnosc: glowna, slot: s ? +s[1] : 0, miejsce: s ? '' : f.gdzie, grupa: f.grupa.trim(), fakty, notatka: f.notatka.trim(), reczne: true }, el.dataset.wer); okno.close(); await odswiez(true); powiedz('Zapisane.');
+  },
+  async dokument(f, el) {
+    const x = wez(el.dataset.id), id = x?.id || nowyId(f.tytul), plik = el.elements.plik.files[0]; if (f.link && !/^https:\/\//.test(f.link)) throw new Error('Link musi zaczynać się od https://');
+    await zapisz(id, { ...x?.data, ...(plik && await wgrajSkan(id, plik)), tytul: f.tytul.trim(), rok: f.rok.trim(), pewnosc: f.pewnosc, osoby: [...el.querySelectorAll('[name=osoby]:checked')].map(o => o.value), tlumaczenie: f.tlumaczenie.trim(), oryginal: f.oryginal.trim(), uwagi: f.uwagi.trim(), zrodlo: f.zrodlo.trim(), link: f.link.trim(), reczne: true }, el.dataset.wer); okno.close(); skan.close(); await odswiez(true); powiedz('Zapisane.');
+  },
+};
+async function proba(f, el) {
+  const b = el?.matches('form') ? $('button:not([type=button])', el) : null, p = el?.matches('form') ? $('.blad', el) : null; if (b) b.disabled = true; if (p) p.hidden = true;
+  try { await f(); } catch (x) { console.warn(x); const t = BLEDY[x.kod] || x.message; if (p) { p.textContent = t; p.hidden = false; } else powiedz('Nie udało się: ' + t); } finally { if (b?.isConnected) b.disabled = false; }
+}
+document.addEventListener('click', v => {
+  const b = v.target.closest('[data-a]'); if (b) { v.preventDefault(); return proba(() => A[b.dataset.a](b), b); }
+  const l = v.target.closest('a[href^="#o-"]'); if (l) { v.preventDefault(); const o = document.getElementById(l.getAttribute('href').slice(1)); o.open = true; o.scrollIntoView({ block: 'start' }); o.classList.remove('mig'); void o.offsetWidth; o.classList.add('mig'); $('summary', o).focus({ preventScroll: true }); }
+});
+document.addEventListener('submit', v => { v.preventDefault(); const f = v.target; if (F[f.dataset.f]) proba(() => F[f.dataset.f](Object.fromEntries(new FormData(f)), f), f); });
+document.addEventListener('input', v => { const f = v.target.closest('form[data-f=kom]'); if (f && v.target.name === 'body') szkice[f.dataset.id] = v.target.value; });
+document.addEventListener('change', v => { if (v.target.id === 'wczytaj') { const l = [...v.target.files]; v.target.value = ''; proba(() => wczytaj(l)); } });
+document.addEventListener('toggle', v => { const d = v.target, k = d.id?.startsWith('o-') ? d.id.slice(2) : d.dataset?.p && 'pan-' + d.dataset.p; if (k) d.open ? otwarte.add(k) : otwarte.delete(k); if (d.open) obrazki(d); }, true);
+for (const d of [okno, skan]) d.addEventListener('close', () => { if (czeka && ekran === 'drzewo' && !okno.open && !skan.open) rysuj(); });
+document.addEventListener('visibilitychange', () => document.hidden || odswiez());
+setInterval(() => document.hidden || wToku || odswiez(), 5000);
+if (SB_URL) odswiez(true); else app.innerHTML = '<div class="wej"><h1>Drzewo rodziny</h1><p style="margin-top:12px">Strona jest w przygotowaniu.</p></div>';
