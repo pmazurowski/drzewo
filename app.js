@@ -88,20 +88,27 @@ function galaz(n) {
     : `<li><div class="brak"><span>Rodzice (${e(im)}): jeszcze nie wiemy</span><span>${plus(t, 'Dodaj tatę')} ${plus(m, 'Dodaj mamę')}</span></div></li>`;
   return `<li>${karta(x)}<ul>${wyzej}</ul></li>`;
 }
+const Z_D = /^z\s+d/, linie = im => { const [, w, d] = im.trim().match(/^(.*?)(?:\s+(z\s+d(?:\.|omu)\s.+))?$/), i = w.lastIndexOf(' '); return [i > 0 && w.slice(0, i), w.slice(i + 1), d].filter(Boolean); };   // imię / nazwisko / panieńskie
 function wachlarz() {
-  const naj = Math.max(1, ...osoby().map(x => +x.data.slot || 0)), G = Math.min(7, Math.max(4, Math.floor(Math.log2(naj)))), r0 = 23, grub = g => g < 3 ? 26 : (197 - r0 - 52) / (G - 2);   // zewnętrzne pierścienie szersze: imiona idą tam promieniście
-  const od = g => { let r = r0; for (let i = 1; i < g; i++) r += grub(i); return r; };
-  const pkt = (r, a) => `${(200 + r * Math.cos(a)).toFixed(1)} ${(200 + r * Math.sin(a)).toFixed(1)}`;
+  const W = app.clientWidth - 2 * parseFloat(getComputedStyle(app).paddingLeft), duzy = innerWidth >= 1000;   // na telefonie w polach są same imiona, bo trzy linijki by się nie zmieściły
+  const X = W / 2, Y = duzy ? Math.min(X, Math.max(W * .4, innerHeight - 180, 560)) : X;                       // na komputerze łuk jest spłaszczony, żeby cały mieścił się na ekranie
+  const naj = Math.max(1, ...osoby().map(x => +x.data.slot || 0)), G = Math.min(7, Math.max(4, Math.floor(Math.log2(naj))));
+  const od = g => g < 1 ? 0 : g < 4 ? .12 + (g - 1) * .135 : .39 + (g - 3) * .61 / (G - 2), pkt = (r, k) => `${(X + X * r * Math.cos(k)).toFixed(1)} ${(Y + Y * r * Math.sin(k)).toFixed(1)}`;
   const jeden = n => {
-    const g = Math.floor(Math.log2(n)), k = 2 ** g, kat = Math.PI / k, a = Math.PI + (n - k) * kat, b = a + kat, x = slot(n), r = od(g), R2 = r + grub(g), s = (a + b) / 2, im = x?.data.imie.split(' ')[0] || '';
-    const font = g ? Math.min(11, ((g > 2 ? grub(g) : kat * (r + R2) / 2) - 4) / (im.length * .47)).toFixed(1) : 11;
-    const ksztalt = g ? `M${pkt(r, a)}A${r} ${r} 0 0 1 ${pkt(r, b)}L${pkt(R2, b)}A${R2} ${R2} 0 0 0 ${pkt(R2, a)}Z` : `M${pkt(r0, Math.PI)}A${r0} ${r0} 0 0 1 ${pkt(r0, 2 * Math.PI)}Z`;
+    const g = Math.floor(Math.log2(n)), kat = Math.PI / 2 ** g, a = Math.PI + (n - 2 ** g) * kat, b = a + kat, x = slot(n), r = od(g), R = od(g + 1), sr = (r + R) / 2, s = (a + b) / 2;
+    const ksztalt = `M${pkt(r, a)}A${X * r} ${Y * r} 0 0 1 ${pkt(r, b)}L${pkt(R, b)}A${X * R} ${Y * R} 0 0 0 ${pkt(R, a)}Z`;
     if (!x) return `<path class="pusty" d="${ksztalt}"/>`;
-    let obr = s * 180 / Math.PI + (g > 2 ? 0 : 90); if (g > 2 && obr < 270) obr += 180;
-    const [tx, ty] = pkt(g ? (r + R2) / 2 : 11, g ? s : 1.5 * Math.PI).split(' ');
-    return `<a href="#o-${e(x.id)}" class="s-${pew(x.data.pewnosc)}" aria-label="${e(x.data.imie)}, ${PEW[pew(x.data.pewnosc)][1].toLowerCase()}"><path d="${ksztalt}"/><text x="${tx}" y="${ty}" style="font-size:${font}px" transform="rotate(${g ? obr.toFixed(1) : 0} ${tx} ${ty})">${e(im)}</text></a>`;
+    const l = duzy ? linie(x.data.imie) : linie(x.data.imie).slice(0, 1), dl = Math.max(...l.map(t => t.length * (Z_D.test(t) ? .42 : .47))), cx = X * sr * Math.cos(s), cy = Y * sr * Math.sin(s);
+    // czy prostokąt napisu (czcionka f, obrót o) leży w polu: 8 punktów brzegu z zapasem 3 px
+    const wejdzie = (f, o) => [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]].every(([i, j]) => {
+      const u = i * (dl * f / 2 + 3), v = j * (l.length * f * .54 + 3), px = (cx + u * Math.cos(o) - v * Math.sin(o)) / X, py = (cy + u * Math.sin(o) + v * Math.cos(o)) / Y, q = Math.hypot(px, py), k = Math.atan2(py, px) + 2 * Math.PI;
+      return py <= 0 && q >= r && q <= R && k >= a && k <= b;
+    });
+    // poziomo, wzdłuż łuku albo wzdłuż promienia: wygrywa większa czcionka, przy podobnej ta bliżej poziomu
+    const [, f, o] = [0, Math.atan2(Y * Math.cos(s), -X * Math.sin(s)), Math.atan(Y * Math.sin(s) / (X * Math.cos(s)))].map(o => { let f = duzy ? 24 : 13; while (f > 4 && !wejdzie(f, o)) f -= .5; return [f * (1 + .35 * Math.cos(o)), f, o]; }).sort((p, q) => q[0] - p[0])[0];
+    return `<a href="#o-${e(x.id)}" class="s-${pew(x.data.pewnosc)}" aria-label="${e(x.data.imie)}, ${PEW[pew(x.data.pewnosc)][1].toLowerCase()}"><path d="${ksztalt}"/><text style="font-size:${f}px" transform="translate(${(X + cx).toFixed(1)} ${(Y + cy).toFixed(1)}) rotate(${(o * 180 / Math.PI).toFixed(1)})">${l.map((t, i) => `<tspan x="0" y="${((i - (l.length - 1) / 2) * f * 1.08).toFixed(1)}" ${Z_D.test(t) ? 'class="z-d"' : ''}>${e(t)}</tspan>`).join('')}</text></a>`;
   };
-  return `<svg class="wach" viewBox="0 0 400 204" role="group" aria-label="Wachlarz przodków. Dotknij pola, żeby przejść do osoby.">${Array.from({ length: 2 ** (G + 1) - 1 }, (_, i) => jeden(i + 1)).join('')}</svg>`;
+  return `<svg class="wach" viewBox="0 0 ${W} ${Y + 2}" role="group" aria-label="Wachlarz przodków. Dotknij pola, żeby przejść do osoby.">${Array.from({ length: 2 ** (G + 1) - 1 }, (_, i) => jeden(i + 1)).join('')}</svg>`;
 }
 const ileCzego = (n, a, b, c) => `${n} ${n === 1 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c}`;
 const grupy = rodzaj => { const m = new Map(); osoby().filter(x => x.data.miejsce === rodzaj).forEach(x => m.set(x.data.grupa || 'Inne', [...m.get(x.data.grupa || 'Inne') || [], x])); return [...m].map(([g, l]) => `<h3>${e(g)}</h3><div class="lista">${l.sort((a, b) => (a.data.nr || 0) - (b.data.nr || 0)).map(karta).join('')}</div>`).join(''); };
@@ -229,6 +236,7 @@ document.addEventListener('input', v => { const f = v.target.closest('form[data-
 document.addEventListener('change', v => { if (v.target.id === 'wczytaj') { const l = [...v.target.files]; v.target.value = ''; proba(() => wczytaj(l)); } });
 document.addEventListener('toggle', v => { const d = v.target, k = d.id?.startsWith('o-') ? d.id.slice(2) : d.dataset?.p && 'pan-' + d.dataset.p; if (k) d.open ? otwarte.add(k) : otwarte.delete(k); if (d.open) obrazki(d); }, true);
 for (const d of [okno, skan]) d.addEventListener('close', () => { if (czeka && ekran === 'drzewo' && !okno.open && !skan.open) rysuj(); });
+addEventListener('resize', () => { const w = $('.wach'); if (w) w.outerHTML = wachlarz(); });
 document.addEventListener('visibilitychange', () => document.hidden || odswiez());
 setInterval(() => document.hidden || wToku || odswiez(), 5000);
 if (SB_URL) odswiez(true); else app.innerHTML = '<div class="wej"><h1>Drzewo rodziny</h1><p style="margin-top:12px">Strona jest w przygotowaniu.</p></div>';
