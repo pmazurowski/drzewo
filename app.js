@@ -115,7 +115,7 @@ const grupy = rodzaj => { const m = new Map(); osoby().filter(x => x.data.miejsc
 function rysuj() {
   ekran = 'drzewo'; czeka = false; if (!pasek.dataset.siec) cicho();
   const przodkowie = osoby().filter(x => +x.data.slot), nowi = konta.filter(k => !k.approved), W = ja.is_owner, kosz = [...wszystko, ...kom].filter(x => x.deleted), y = scrollY;
-  app.innerHTML = `<header class="gora"><p class="eyebrow"><span>${ileCzego(przodkowie.length, 'osoba', 'osoby', 'osób')} · ${ileCzego(doki().length, 'dokument', 'dokumenty', 'dokumentów')}</span><button class="lnk" data-a="wyloguj">Wyloguj</button></p><h1>Drzewo rodziny</h1></header>
+  app.innerHTML = `<header class="gora"><p class="eyebrow"><span>${ileCzego(przodkowie.length, 'osoba', 'osoby', 'osób')} · ${ileCzego(doki().length, 'dokument', 'dokumenty', 'dokumentów')}</span><span>${W ? '<button class="lnk" data-a="zmiany">Historia zmian</button> &nbsp; ' : ''}<button class="lnk" data-a="wyloguj">Wyloguj</button></span></p><h1>Drzewo rodziny</h1></header>
   ${W && nowi.length ? `<div class="card uwaga" style="margin-top:14px"><h3 style="margin-top:0">Czekają na wpuszczenie: ${nowi.length}</h3>${nowi.map(konto).join('')}</div>` : ''}
   <div class="filtr" role="group" aria-label="Pokaż informacje">${[['', 'Wszystko'], ...Object.entries(PEW).map(([k, v]) => [k, k === 'poszlaka' ? 'Poszlaki' : v[1]])].map(([k, t]) => `<button data-a="filtr" data-id="${k}" aria-pressed="${filtr === k}">${k ? znak(k, false) : ''}${t}</button>`).join('')}</div>
   ${wachlarz()}
@@ -188,6 +188,10 @@ async function wczytaj(pliki) {
 }
 
 // ---------- obsługa ----------
+const naPewno = (co, akcja, id) => { okno.innerHTML = `<h2>Przenieść do Kosza?</h2><p style="margin-top:8px"><b>${e(co)}</b></p><div class="btns"><button class="btn pri" data-a="zamknij">Nie, zostaw</button><button class="btn zle" data-a="${akcja}" data-id="${e(id)}">Tak, do Kosza</button></div>`; if (!okno.open) okno.showModal(); };
+const POLA = { imie: 'imię i nazwisko', lata: 'lata', kim: 'kim jest', pewnosc: 'pewność', slot: 'miejsce', miejsce: 'miejsce', grupa: 'grupa', notatka: 'notatka', tytul: 'tytuł', rok: 'rok', skan: 'skan', osoby: 'kogo dotyczy', tlumaczenie: 'tłumaczenie', oryginal: 'oryginał', uwagi: 'uwagi', zrodlo: 'źródło', link: 'link' };
+const nowe = (a = [], b = []) => a.filter(x => !b.some(y => rowne(x, y))).map(x => x.t);
+const zmienione = (a, b) => { const l = new Set([...nowe(b.fakty, a.fakty), ...nowe(a.fakty, b.fakty), ...Object.keys(POLA).filter(k => !rowne(a[k] || '', b[k] || '')).map(k => POLA[k])]); return l.size ? 'Zmieniono: ' + [...l].join(', ') : ''; };
 const A = {
   rej: () => wejscie(true), log: () => wejscie(false), pokaz: () => { okno.close(); skan.close(); rysuj(); },
   wyloguj: async () => { await http('POST', '/auth/v1/logout?scope=local').catch(() => {}); zapiszSes(null); szkice = {}; otwarte.clear(); wejscie(); },
@@ -195,9 +199,21 @@ const A = {
   skan: b => otworzSkan(b.dataset.id), zamknij: b => b.closest('dialog').close(),
   edytuj: b => formularz(b.dataset.id, wez(b.dataset.id).kind), nowa: b => formularz(null, 'osoba', +b.dataset.slot || 0), 'nowy-dok': () => formularz(null, 'dokument'),
   'rzad-dodaj': () => $('#fakty').insertAdjacentHTML('beforeend', rzad()), 'rzad-usun': b => b.closest('.rzad').remove(),
-  kosz: async b => { const x = wez(b.dataset.id); if (+x.data.slot && (slot(2 * x.data.slot) || slot(2 * x.data.slot + 1))) return powiedz('Najpierw przenieś rodziców tej osoby, inaczej znikną z drzewa.'); await api('PATCH', R + 'items?id=eq.' + encodeURIComponent(x.id), { deleted: true }); skan.close(); await odswiez(true); powiedz('W Koszu. Przywrócisz na dole strony.'); },
-  przywroc: async b => { const x = wez(b.dataset.id); if (+x.data.slot && slot(+x.data.slot)) return powiedz('To miejsce w drzewie zajmuje już ktoś inny.'); await api('PATCH', R + 'items?id=eq.' + encodeURIComponent(x.id), { deleted: false }); await odswiez(true); },
-  'kom-kosz': b => api('PATCH', R + 'comments?id=eq.' + b.dataset.id, { deleted: true }).then(() => { b.closest('li').remove(); return odswiez(true); }), 'kom-wroc': b => api('PATCH', R + 'comments?id=eq.' + b.dataset.id, { deleted: false }).then(() => odswiez(true)),
+  kosz: b => { const x = wez(b.dataset.id); if (+x.data.slot && (slot(2 * x.data.slot) || slot(2 * x.data.slot + 1))) return powiedz('Najpierw przenieś rodziców tej osoby, inaczej znikną z drzewa.'); naPewno(x.data.imie || x.data.tytul, 'kosz-tak', x.id); },
+  'kosz-tak': async b => { await api('PATCH', R + 'items?id=eq.' + encodeURIComponent(b.dataset.id), { deleted: true }); okno.close(); skan.close(); await odswiez(true); powiedz('W Koszu. Cofniesz to w „Historia zmian”.'); },
+  przywroc: async b => { const x = wez(b.dataset.id); if (+x.data.slot && slot(+x.data.slot)) return powiedz('To miejsce w drzewie zajmuje już ktoś inny.'); await api('PATCH', R + 'items?id=eq.' + encodeURIComponent(x.id), { deleted: false }); okno.close(); await odswiez(true); powiedz('Przywrócone.'); },
+  'kom-kosz': b => { const k = kom.find(k => k.id === b.dataset.id); naPewno(k.author_name + ': ' + k.body.slice(0, 90), 'kom-kosz-tak', k.id); },
+  'kom-kosz-tak': async b => { await api('PATCH', R + 'comments?id=eq.' + b.dataset.id, { deleted: true }); okno.close(); document.querySelectorAll(`[data-a=kom-kosz][data-id="${b.dataset.id}"]`).forEach(x => x.closest('li').remove()); await odswiez(true); powiedz('W Koszu. Cofniesz to w „Historia zmian”.'); },
+  'kom-wroc': async b => { await api('PATCH', R + 'comments?id=eq.' + b.dataset.id, { deleted: false }); okno.close(); await odswiez(true); powiedz('Przywrócone.'); },
+  zmiany: async () => {
+    // ponytail: ostatnie 1000 wersji; dalej najstarsza widoczna pokaże się jako „Dodano”
+    const h = await api('GET', R + 'items_history?select=*&order=synced_at.desc&limit=1000'), byly = {}, nazwa = k => k.author_name + ': ' + k.body.slice(0, 90);
+    const l = [...h, ...wszystko].sort((a, b) => a.synced_at < b.synced_at ? -1 : 1).map(v => {
+      const p = byly[v.id]; byly[v.id] = v; const co = !p ? 'Dodano' : v.deleted !== p.deleted ? v.deleted ? 'Do Kosza' : 'Przywrócono' : zmienione(p.data, v.data);
+      return co && { t: v.synced_at, co, kto: v.data.imie || v.data.tytul, id: v.id, a: co === 'Do Kosza' ? wez(v.id)?.deleted && ['przywroc', 'Przywróć'] : p && co !== 'Przywrócono' && ['historia', 'Wersje'] };
+    }).concat(kom.flatMap(k => [{ t: k.created_at, co: k.kind === 'poszlaka' ? 'Poszlaka' : 'Komentarz', kto: nazwa(k) }, k.deleted && { t: k.synced_at, co: 'Do Kosza', kto: nazwa(k), id: k.id, a: ['kom-wroc', 'Przywróć'] }])).filter(Boolean).sort((a, b) => a.t < b.t ? 1 : -1).slice(0, 100);
+    okno.innerHTML = `<h2>Historia zmian</h2><p class="lead">Najnowsze na górze, ostatnie 100.</p><dl>${l.map(z => `<div class="fakt"><dt><span>${data(z.t)}</span>${z.a ? `<button class="lnk" data-a="${z.a[0]}" data-id="${e(z.id)}">${z.a[1]}</button>` : ''}</dt><dd>${e(z.kto)}<small>${e(z.co)}</small></dd></div>`).join('')}</dl><div class="btns"><button class="btn" data-a="zamknij">Zamknij</button></div>`; if (!okno.open) okno.showModal(); okno.scrollTop = 0;
+  },
   wpusc: b => api('PATCH', R + 'profiles?id=eq.' + b.dataset.id, { approved: true }).then(() => odswiez(true)), odbierz: b => api('PATCH', R + 'profiles?id=eq.' + b.dataset.id, { approved: false }).then(() => odswiez(true)),
   'usun-konto': b => confirm('Usunąć to konto na stałe? Wpisy tej osoby zostaną z jej podpisem.') && api('POST', R + 'rpc/usun_konto', { kto: b.dataset.id }).then(() => odswiez(true)),
   historia: async b => { const h = await api('GET', `${R}items_history?id=eq.${encodeURIComponent(b.dataset.id)}&order=synced_at.desc&limit=50`); okno.innerHTML = `<h2>Historia</h2>${h.map((v, i) => `<div class="card"><p><b>${data(v.synced_at)}</b>${v.deleted ? ' · w Koszu' : ''}</p><p class="small" style="white-space:pre-wrap">${e(v.data.imie ? [v.data.imie, v.data.lata, v.data.kim, ...(v.data.fakty || []).map(f => `${f.t}: ${f.w}`), v.data.notatka].filter(Boolean).join('\n') : [v.data.tytul, v.data.tlumaczenie?.slice(0, 300)].filter(Boolean).join('\n'))}</p><button class="btn" data-h="${i}" style="margin-top:8px">Przywróć tę wersję</button></div>`).join('') || '<p>Brak wcześniejszych wersji.</p>'}<div class="btns"><button class="btn" data-a="zamknij">Zamknij</button></div>`;
