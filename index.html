@@ -59,7 +59,7 @@ form:has([name=gdzie]):not(:has([name=gdzie]>[value=boczna]:checked)) .wiez{disp
 /* mapa miejsc: ciemna, jak we wzorze od Pawła */
 .swiat{background:#19141d;color:#f4eff6;border-radius:4px;padding:16px;display:grid;gap:14px}
 .gal,.gal>*{min-width:0} .gal .tyt{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px;margin-bottom:8px} .gal h3{margin:0;font-size:1rem} .gal .czworo+.tyt{margin-top:18px}
-.gal button{border:2px solid var(--k,#8d7f95);border-radius:99px;font-weight:700} .gal .prz{border-style:dashed} .gal button[aria-pressed=true]{background:#f4eff6;color:#19141d} .gal .tyt button{min-height:36px;padding:0 14px;font-size:.9rem}
+.gal button{border:2px solid var(--k,#8d7f95);border-radius:99px;font-weight:700} .gal .prz{border-style:dashed;background-clip:padding-box} .gal button[aria-pressed=true]{background-color:var(--k,#f4eff6);color:#19141d} .gal .tyt button{min-height:36px;padding:0 14px;font-size:.9rem}
 .czworo{display:grid;grid-template-columns:1fr 1fr;gap:8px} .czworo button{min-height:60px;padding:0 8px;border-width:3px;border-radius:4px;font:700 1.25rem/1.1 var(--head);overflow-wrap:anywhere} .czworo button:not([aria-pressed=true]){color:var(--k)}
 .reszta{display:grid;grid-template-rows:repeat(3,auto);grid-auto-flow:column;gap:8px;overflow-x:auto;padding:3px} .reszta button{min-height:44px;padding:0 13px;font-size:.92rem;font-weight:600;border-width:1.5px;white-space:nowrap}
 .czas{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px} .czas output{font:700 2.8rem/1 var(--head);min-width:2.1em;font-variant-numeric:tabular-nums} .czas button{min-height:44px;padding:0 18px;border-radius:99px;background:#4a2440;font-weight:700} .czas input#os{flex:1 1 220px;width:auto;min-height:44px;margin:0;padding:0;border:0;background:none;accent-color:#f4eff6;cursor:pointer}
@@ -115,4 +115,4 @@ details.pan{border-top:3px solid var(--ink);padding:10px 0} details.pan>summary{
 <body><main id="app"><p class="muted">Wczytuję…</p></main>
 <dialog id="okno"></dialog><dialog id="skan" aria-label="Dokument"></dialog>
 <div id="pasek" role="status" hidden></div>
-<script type="module" src="app.js?v=38b2f360"></script></body></html>
+<script type="module" src="app.js?v=6a17ff59"></script></body></html>

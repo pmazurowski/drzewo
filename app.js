@@ -75,7 +75,7 @@ const komentarze = (id, tytul = 'Komentarze i poszlaki') => `<div class="kom"><h
 const kafel = d => `<button class="dok s-${pew(d.data.pewnosc)}" data-a="skan" data-id="${e(d.id)}"><img alt="" data-skan="${e(d.data.mini || '')}"><span><b>${e(d.data.tytul)}</b>${znak(d.data.pewnosc)}</span></button>`;
 function karta(x) {
   const d = x.data, moje = doki().filter(k => (k.data.osoby || []).includes(x.id)), ile = wpisy(x.id).length;
-  return `<details class="os s-${pew(d.pewnosc)}" id="o-${e(x.id)}" ${otwarte.has(x.id) ? 'open' : ''}><summary>${znak(d.pewnosc, false)}<span class="nm"><b>${e(d.imie)}</b><small>${e([d.lata, d.kim].filter(Boolean).join(' · '))}</small></span>${ile ? `<span class="ile" title="Komentarze i poszlaki">${ile}</span>` : ''}</summary>
+  return `<details class="os s-${pew(d.pewnosc)}" id="o-${e(x.id)}" ${otwarte.has(x.id) ? 'open' : ''}><summary>${znak(d.pewnosc, false)}<span class="nm"><b>${e(d.imie)}</b><small>${e([zycie(d), d.kim].filter(Boolean).join(' · '))}</small></span>${ile ? `<span class="ile" title="Komentarze i poszlaki">${ile}</span>` : ''}</summary>
   <div class="tresc"><dl>${(d.fakty || []).map(f => `<div class="fakt s-${pew(f.p)}"><dt>${e(f.t)}${znak(f.p)}</dt><dd>${e(f.w)}${f.z ? `<small>Źródło: ${e(f.z)}</small>` : ''}</dd></div>`).join('')}</dl>${d.notatka ? `<p style="margin-top:10px;white-space:pre-wrap">${e(d.notatka)}</p>` : ''}
   ${moje.length ? `<h4>Dokumenty</h4><div class="doki">${moje.map(kafel).join('')}</div>` : ''}${komentarze(x.id)}
   ${ja.is_owner ? `<div class="btns"><button class="btn" data-a="edytuj" data-id="${e(x.id)}">Edytuj</button>${d.miejsce === 'kandydat' ? '' : `<button class="btn" data-a="krewny" data-id="${e(x.id)}">Dodaj krewnego</button>`}<button class="btn" data-a="historia" data-id="${e(x.id)}">Historia</button><button class="btn zle" data-a="kosz" data-id="${e(x.id)}">Do kosza</button></div>` : ''}</div></details>`;
@@ -89,7 +89,12 @@ function galaz(n) {
   return `<li>${karta(x)}<ul>${wyzej}</ul></li>`;
 }
 const MIES = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
-const urodz = d => { const m = /^(\d{1,2}) (\S+) (\d{4})/.exec((d.fakty || []).find(f => f.t === 'Urodzenie')?.w), i = m ? MIES.indexOf(m[2]) + 1 : 0; return i ? `${m[1].padStart(2, 0)}.${String(i).padStart(2, 0)}.${m[3]}` : /^(?:ur\. )?((?:ok\. )?\d{4})/.exec(d.lata)?.[1]; };   // pełna data z informacji „Urodzenie”, a gdy jej nie ma, sam rok
+const fakt = (d, t) => (d.fakty || []).find(f => f.t === t)?.w || '', dzien = w => { const m = /^(\d{1,2}) (\S+) (\d{4})/.exec(w), i = m ? MIES.indexOf(m[2]) + 1 : 0; return i ? `${m[1].padStart(2, 0)}.${String(i).padStart(2, 0)}.${m[3]}` : ''; };
+const urodz = d => dzien(fakt(d, 'Urodzenie')) || /^(?:ur\. )?((?:ok\. )?\d{4})/.exec(d.lata)?.[1];   // pełna data z informacji „Urodzenie”, a gdy jej nie ma, sam rok
+const zycie = d => {                                       // urodzenie i śmierć tak dokładnie, jak je znamy; kto nie dożył roku, ma dopisane, ile żył
+  const s = fakt(d, 'Śmierć'), u = urodz(d), z = dzien(s) || /^\d{4}/.exec(s)?.[0] || /^(?:ok\. )?\d{4}–(\d{4})$/.exec(d.lata)?.[1], k = /mia(ł|ła) (\d+ (?:dni|tyg|mies)\S*)/.exec(s);
+  return (z ? (u === z ? z : u ? `${u} – ${z}` : 'zm. ' + z) : /zm\./.test(d.lata) ? d.lata : u || d.lata || '') + (k ? `, ży${k[1]} ${k[2]}` : '');
+};
 const DROBNE = /^\(|^(ok\. )?\d/, linie = d => { const [, w, a, b] = d.imie.trim().match(/^(.*?)(?:\s+(?:z\s+d(?:\.|omu)\s+(.+)|\((.+)\)))?$/), i = w.lastIndexOf(' '), pan = a || b; return [i > 0 && w.slice(0, i), w.slice(i + 1), pan && `(${pan})`, urodz(d)].filter(Boolean); };   // imię / nazwisko / (panieńskie) / data urodzenia
 const RZYM = { 21: 'XXI', 20: 'XX', 19: 'XIX', 18: 'XVIII', 17: 'XVII', 16: 'XVI', 15: 'XV' };
 let lupa = 1;                                              // powiększenie koła; przy 1 widać całe
@@ -139,7 +144,7 @@ let mapa = '';
 const WIEZ = { rodzenstwo: 'Brat albo siostra', dziecko: 'Syn albo córka', para: 'Mąż albo żona' };
 const bliscy = (id, w) => osoby().filter(x => x.data.wiez === w && x.data.do === id).sort((a, b) => (a.data.nr ?? 99) - (b.data.nr ?? 99));
 const wezel = (w, id) => { const d = wez(id).data; return w === 'rodzenstwo' && d.wiez && d.wiez !== 'para' ? [d.wiez, d.do] : w === 'dziecko' && +d.slot > 1 ? ['rodzenstwo', slot(d.slot >> 1).id] : [w, id]; };   // brat wujka = też rodzeństwo mamy; dziecko babci = rodzeństwo mamy
-const pole2 = (x, kl = '') => x ? `<a href="#o-${e(x.id)}" class="s-${pew(x.data.pewnosc)}${kl}"><b>${e(x.data.imie)}</b><small>${e(urodz(x.data) || x.data.lata)}</small></a>` : '<span class="brak">Jeszcze nie wiemy</span>';
+const pole2 = (x, kl = '') => x ? `<a href="#o-${e(x.id)}" class="s-${pew(x.data.pewnosc)}${kl}"><b>${e(x.data.imie)}</b><small>${e(zycie(x.data))}</small></a>` : '<span class="brak">Jeszcze nie wiemy</span>';
 function dom(x) {                                          // osoba, pod nią mąż albo żona i dzieci; Twoja linia schodzi tylko przez rodziców, bo dalej jest na kole
   const n = +x.data.slot, dz = n === 2 || n === 3 ? [slot(1), ...bliscy(slot(1).id, 'rodzenstwo')] : bliscy(x.id, 'dziecko');
   return `<li>${pole2(x, n ? ' linia' : '')}${[n > 1 && slot(n ^ 1), ...bliscy(x.id, 'para')].filter(Boolean).map(p => pole2(p, ' malz')).join('')}${dz.length ? `<ul>${dz.map(dom).join('')}</ul>` : ''}</li>`;
@@ -150,20 +155,20 @@ function rodziny() {
 }
 // ---------- mapa miejsc: ślady (miejsce, rok, z której informacji) liczy dane-strony.py z kart; gałąź = dziadek albo babcia, od których idzie ta linia ----------
 const BARWY = { 4: '#ff7f50', 5: '#cc99ee', 6: '#ffc740', 7: '#4dd0b1' };
-let tlo, gal = '', rok = 0, kadr = null, widok, gra = 0, gdzie = '';                 // gal: '' = wszystko, 4-7 = cała gałąź, tekst = jedno nazwisko; rok 0 = wszystkie; kadr: środek w km i px na km, null = dopasuj sam
+let tlo, gal = new Set(), rok = 0, kadr = null, widok, gra = 0, gdzie = '';                 // gal: zaznaczone nazwiska, 4-7 = cała gałąź, tekst = jedno nazwisko, pusto = wszystkie; rok 0 = wszystkie; kadr: środek w km i px na km, null = dopasuj sam
 const galaz4 = n => n >> (Math.floor(Math.log2(n)) - 2), rodowe = x => /\((.+)\)$/.exec(x.data.imie)?.[1] || x.data.imie.split(' ').pop();
 // końcówki -ska i -ski to jedno nazwisko; matka bez nazwiska w nawiasie = nie wiadomo, jakie miała
 const rdzen = x => x.data.slot % 2 && !/\)$/.test(x.data.imie) ? '' : rodowe(x).replace(/(s|c|dz)ka$/, '$1ki');
-const wybrany = x => !gal || (gal > 3 ? galaz4(+x.data.slot) === gal : rdzen(x) === gal), starsi = () => osoby().filter(x => +x.data.slot > 3).sort((a, b) => a.data.slot - b.data.slot);
+const wybrany = x => !gal.size || gal.has(galaz4(+x.data.slot)) || gal.has(rdzen(x)), starsi = () => osoby().filter(x => +x.data.slot > 3).sort((a, b) => a.data.slot - b.data.slot);
 const nazwiska = () => { const m = new Map(); starsi().forEach(x => { const k = rdzen(x); if (!k) return; const n = m.get(k) || { k, g: galaz4(+x.data.slot), t: rodowe(x), posz: true }; if (n.t !== rodowe(x)) n.t = k; n.posz &&= pew(x.data.pewnosc) === 'poszlaka'; m.set(k, n); }); return m; };
 const slady = () => starsi().flatMap(x => (x.data.slady || []).map(s => ({ ...s, os: x, g: galaz4(+x.data.slot) })));
 const lata = () => { const l = slady().map(s => s.r).filter(Boolean); return [Math.min(...l), Math.max(...l)]; };
 function swiat() {
   const [od, ost] = lata(); if (od > ost) return '';
   const gora = [4, 5, 6, 7].map(slot).filter(Boolean), reszta = [...nazwiska().values()].filter(n => !gora.some(x => rdzen(x) === n.k)).sort((a, b) => a.g - b.g);
-  const guzik = (id, t, g, posz) => `<button data-a="gal" data-id="${e(id)}" aria-pressed="${gal === id}"${posz ? ' class="prz" title="Znamy tylko z poszlaki"' : ''}${g ? ` style="--k:${BARWY[g]}"` : ''}>${e(t)}</button>`;
-  return `<section><h2>Mapa miejsc</h2><p class="lead">Gdzie Twoi przodkowie się rodzili, mieszkali i gdzie leżą. Nazwisko dziadka albo babci pokazuje całą gałąź, każde inne tylko osoby, które je nosiły. Przerywana ramka: nazwisko znamy tylko z poszlaki.</p><div class="swiat">
-  <div class="gal"><div class="tyt"><h3>Nazwiska dziadków</h3>${guzik('', 'Pokaż wszystkie')}</div><div class="czworo" role="group" aria-label="Nazwiska dziadków">${gora.map(x => guzik(+x.data.slot, rodowe(x), +x.data.slot)).join('')}</div>
+  const guzik = (id, t, g, posz) => `<button data-a="gal" data-id="${e(id)}" aria-pressed="${!gal.size || gal.has(id)}"${posz ? ' class="prz" title="Znamy tylko z poszlaki"' : ''}${g ? ` style="--k:${BARWY[g]}"` : ''}>${e(t)}</button>`;
+  return `<section><h2>Mapa miejsc</h2><p class="lead">Gdzie Twoi przodkowie się rodzili, mieszkali i gdzie leżą. Nazwisko dziadka albo babci pokazuje całą gałąź, każde inne tylko osoby, które je nosiły. Możesz zaznaczyć kilka naraz. Przerywana ramka: nazwisko znamy tylko z poszlaki.</p><div class="swiat">
+  <div class="gal"><div class="tyt"><h3>Nazwiska dziadków</h3>${guzik('', 'Zaznacz wszystkie')}</div><div class="czworo" role="group" aria-label="Nazwiska dziadków">${gora.map(x => guzik(+x.data.slot, rodowe(x), +x.data.slot)).join('')}</div>
     <div class="tyt"><h3>Pozostałe nazwiska (${reszta.length})</h3></div><div class="reszta" role="group" aria-label="Pozostałe nazwiska">${reszta.map(n => guzik(n.k, n.t, n.g, n.posz)).join('')}</div></div>
   <div class="czas"><output id="rok"></output><button data-a="graj"></button><input type="range" id="os" min="${od}" max="${ost}" aria-label="Pokaż ślady do roku"></div>
   <div class="mp"><svg id="plan" role="img" aria-label="Mapa miejsc przodków. Te same miejsca są na liście obok."><g id="tlo"></g><g id="war"></g></svg><div class="zoomy"><button data-a="zoom" data-id="1.6" aria-label="Powiększ" title="Możesz też kręcić kółkiem myszy z wciśniętym Ctrl">+</button><button data-a="zoom" data-id="0.625" aria-label="Pomniejsz">−</button><button data-a="zoom" data-id="0" aria-label="Pokaż wszystko" title="Pokaż wszystko">⤢</button></div></div>
@@ -197,7 +202,7 @@ function rysujMape() {
   $('#war').innerHTML = linieDrog + lista.map(kolo).join('') + nazwy + `<path class="skala" d="M14 ${H - 20}v6h${km * k}v-6"/><text x="${22 + km * k}" y="${H - 11}" font-size="13">${km} km</text>`;
   $('#rok').textContent = $('#os').value = R; $('[data-a=graj]').textContent = gra ? 'Zatrzymaj' : 'Odtwórz od ' + (R < ost ? R : od);
   const tu = mm.has(gdzie) && teraz.filter(s => s.m === gdzie), bez = osoby().filter(x => +x.data.slot > 3 && wybrany(x) && !x.data.slady?.length);
-  $('#spis').innerHTML = `<h3>${tu ? e(gdzie) : (gal > 3 ? 'Gałąź: ' + e(rodowe(slot(gal))) : gal ? 'Nazwisko: ' + e(nn.get(gal)?.t || gal) : 'Wszystkie nazwiska')}, do ${R} r.</h3>` + (tu ? `<button class="lnk" data-a="gdzie" data-id="">← Wszystkie miejsca</button><ul>${[...new Set(tu.map(s => s.os))].map(o => `<li><a href="#o-${e(o.id)}">${e(o.data.imie)}</a><small>${e(o.data.kim)}</small>${tu.filter(s => s.os === o).map(s => `<p>${znak(s.p, false)}<span>${e(s.co)}: ${e(s.w)}</span></p>`).join('')}</li>`).join('')}</ul>`
+  $('#spis').innerHTML = `<h3>${tu ? e(gdzie) : (gal.size ? 'Zaznaczone: ' + e([...gal].map(k => k > 3 ? 'gałąź ' + rodowe(slot(k)) : nn.get(k)?.t || k).join(', ')) : 'Wszystkie nazwiska')}, do ${R} r.</h3>` + (tu ? `<button class="lnk" data-a="gdzie" data-id="">← Wszystkie miejsca</button><ul>${[...new Set(tu.map(s => s.os))].map(o => `<li><a href="#o-${e(o.id)}">${e(o.data.imie)}</a><small>${e(o.data.kim)}</small>${tu.filter(s => s.os === o).map(s => `<p>${znak(s.p, false)}<span>${e(s.co)}: ${e(s.w)}</span></p>`).join('')}</li>`).join('')}</ul>`
     : `<p>Najwięcej przodków łączy się z tymi miejscami:</p><ul>${lista.map(m => `<li><button data-a="gdzie" data-id="${e(m.m)}">${e(m.m)}</button><small>przodków: ${m.kto.size}<br>${e(m.naz.join(', '))}</small></li>`).join('')}</ul>${bez.length ? `<p class="bez"><b>Bez miejsca na mapie: ${bez.length}.</b> Na ich kartach nie ma jeszcze miejscowości: ${bez.map(x => e(x.data.imie)).join(', ')}.</p>` : ''}`);
 }
 const stopGra = () => { clearInterval(gra); gra = 0; };
@@ -289,7 +294,7 @@ const A = {
   filtr: b => { filtr = b.dataset.id; document.body.dataset.f = filtr; app.querySelectorAll('.filtr button').forEach(x => x.setAttribute('aria-pressed', x.dataset.id === filtr)); },
   skan: b => otworzSkan(b.dataset.id), zamknij: b => b.closest('dialog').close(),
   edytuj: b => formularz(b.dataset.id, wez(b.dataset.id).kind), nowa: b => formularz(null, 'osoba', +b.dataset.slot || 0), krewny: b => formularz(null, 'osoba', 0, b.dataset.id || ''), mapa: b => { mapa = b.dataset.id; lupa = 1; rysuj(); }, lupa: b => powieksz(lupa * b.dataset.id), 'nowy-dok': () => formularz(null, 'dokument'),
-  gal: b => { gal = +b.dataset.id || b.dataset.id; kadr = null; gdzie = ''; app.querySelectorAll('.gal button').forEach(x => x.setAttribute('aria-pressed', x === b)); rysujMape(); },
+  gal: b => { const id = x => +x.dataset.id || x.dataset.id, k = id(b); if (!k) gal.clear(); else gal.delete(k) || gal.add(k); kadr = null; gdzie = ''; app.querySelectorAll('.gal button').forEach(x => x.setAttribute('aria-pressed', !gal.size || gal.has(id(x)))); rysujMape(); },
   gdzie: b => { gdzie = b.dataset.id; const s = b.closest('#spis') && slady().find(s => s.m === gdzie); if (s) kadr = { x: s.x, y: s.y, k: Math.max(widok.k, 9) }; else if (!gdzie) kadr = null; rysujMape(); $('#spis').scrollTop = 0; },
   zoom: b => { kadr = +b.dataset.id ? { ...widok, k: widok.k * b.dataset.id } : null; rysujMape(); },
   graj: () => { const [od, ost] = lata(); if (gra) stopGra(); else { if (!rok || rok >= ost) rok = od; gdzie = ''; gra = setInterval(() => { if (!$('#plan') || ++rok >= ost) { rok = 0; stopGra(); } rysujMape(); }, 70); } rysujMape(); },
