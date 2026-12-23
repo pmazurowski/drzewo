@@ -88,9 +88,11 @@ function galaz(n) {
     : `<li><div class="brak"><span>Rodzice (${e(im)}): jeszcze nie wiemy</span><span>${plus(t, 'Dodaj tatę')} ${plus(m, 'Dodaj mamę')}</span></div></li>`;
   return `<li>${karta(x)}<ul>${wyzej}</ul></li>`;
 }
-const Z_D = /^z\s+d/, linie = im => { const [, w, d] = im.trim().match(/^(.*?)(?:\s+(z\s+d(?:\.|omu)\s.+))?$/), i = w.lastIndexOf(' '); return [i > 0 && w.slice(0, i), w.slice(i + 1), d].filter(Boolean); };   // imię / nazwisko / panieńskie
+const MIES = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
+const urodz = d => { const m = /^(\d{1,2}) (\S+) (\d{4})/.exec((d.fakty || []).find(f => f.t === 'Urodzenie')?.w), i = m ? MIES.indexOf(m[2]) + 1 : 0; return i ? `${m[1].padStart(2, 0)}.${String(i).padStart(2, 0)}.${m[3]}` : /^(?:ur\. )?((?:ok\. )?\d{4})/.exec(d.lata)?.[1]; };   // pełna data z informacji „Urodzenie”, a gdy jej nie ma, sam rok
+const DROBNE = /^\(|^(ok\. )?\d/, linie = d => { const [, w, a, b] = d.imie.trim().match(/^(.*?)(?:\s+(?:z\s+d(?:\.|omu)\s+(.+)|\((.+)\)))?$/), i = w.lastIndexOf(' '), pan = a || b; return [i > 0 && w.slice(0, i), w.slice(i + 1), pan && `(${pan})`, urodz(d)].filter(Boolean); };   // imię / nazwisko / (panieńskie) / data urodzenia
 function wachlarz() {
-  const W = app.clientWidth - 2 * parseFloat(getComputedStyle(app).paddingLeft), duzy = innerWidth >= 1000;   // na telefonie w polach są same imiona, bo trzy linijki by się nie zmieściły
+  const W = app.clientWidth - 2 * parseFloat(getComputedStyle(app).paddingLeft), duzy = innerWidth >= 1000;   // na telefonie w polach są tylko imiona i lata, bo więcej by się nie zmieściło
   const X = W / 2, Y = duzy ? Math.min(X, Math.max(W * .4, innerHeight - 180, 560)) : X;                       // na komputerze łuk jest spłaszczony, żeby cały mieścił się na ekranie
   const naj = Math.max(1, ...osoby().map(x => +x.data.slot || 0)), G = Math.min(7, Math.max(4, Math.floor(Math.log2(naj))));
   const od = g => g < 1 ? 0 : g < 4 ? .12 + (g - 1) * .135 : .39 + (g - 3) * .61 / (G - 2), pkt = (r, k) => `${(X + X * r * Math.cos(k)).toFixed(1)} ${(Y + Y * r * Math.sin(k)).toFixed(1)}`;
@@ -98,7 +100,7 @@ function wachlarz() {
     const g = Math.floor(Math.log2(n)), kat = Math.PI / 2 ** g, a = Math.PI + (n - 2 ** g) * kat, b = a + kat, x = slot(n), r = od(g), R = od(g + 1), sr = (r + R) / 2, s = (a + b) / 2;
     const ksztalt = `M${pkt(r, a)}A${X * r} ${Y * r} 0 0 1 ${pkt(r, b)}L${pkt(R, b)}A${X * R} ${Y * R} 0 0 0 ${pkt(R, a)}Z`;
     if (!x) return `<path class="pusty" d="${ksztalt}"/>`;
-    const l = duzy ? linie(x.data.imie) : linie(x.data.imie).slice(0, 1), dl = Math.max(...l.map(t => t.length * (Z_D.test(t) ? .42 : .47))), cx = X * sr * Math.cos(s), cy = Y * sr * Math.sin(s);
+    const l = duzy ? linie(x.data) : [linie(x.data)[0], urodz(x.data)?.replace(/^\d\d\.\d\d\./, '')].filter(Boolean), dl = Math.max(...l.map(t => t.length * (DROBNE.test(t) ? .42 : .47))), cx = X * sr * Math.cos(s), cy = Y * sr * Math.sin(s);
     // czy prostokąt napisu (czcionka f, obrót o) leży w polu: 8 punktów brzegu z zapasem 3 px
     const wejdzie = (f, o) => [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]].every(([i, j]) => {
       const u = i * (dl * f / 2 + 3), v = j * (l.length * f * .54 + 3), px = (cx + u * Math.cos(o) - v * Math.sin(o)) / X, py = (cy + u * Math.sin(o) + v * Math.cos(o)) / Y, q = Math.hypot(px, py), k = Math.atan2(py, px) + 2 * Math.PI;
@@ -106,7 +108,7 @@ function wachlarz() {
     });
     // poziomo, wzdłuż łuku albo wzdłuż promienia: wygrywa większa czcionka, przy podobnej ta bliżej poziomu
     const [, f, o] = [0, Math.atan2(Y * Math.cos(s), -X * Math.sin(s)), Math.atan(Y * Math.sin(s) / (X * Math.cos(s)))].map(o => { let f = duzy ? 24 : 13; while (f > 4 && !wejdzie(f, o)) f -= .5; return [f * (1 + .35 * Math.cos(o)), f, o]; }).sort((p, q) => q[0] - p[0])[0];
-    return `<a href="#o-${e(x.id)}" class="s-${pew(x.data.pewnosc)}" aria-label="${e(x.data.imie)}, ${PEW[pew(x.data.pewnosc)][1].toLowerCase()}"><path d="${ksztalt}"/><text style="font-size:${f}px" transform="translate(${(X + cx).toFixed(1)} ${(Y + cy).toFixed(1)}) rotate(${(o * 180 / Math.PI).toFixed(1)})">${l.map((t, i) => `<tspan x="0" y="${((i - (l.length - 1) / 2) * f * 1.08).toFixed(1)}" ${Z_D.test(t) ? 'class="z-d"' : ''}>${e(t)}</tspan>`).join('')}</text></a>`;
+    return `<a href="#o-${e(x.id)}" class="s-${pew(x.data.pewnosc)}" aria-label="${e(x.data.imie)}, ${PEW[pew(x.data.pewnosc)][1].toLowerCase()}"><path d="${ksztalt}"/><text style="font-size:${f}px" transform="translate(${(X + cx).toFixed(1)} ${(Y + cy).toFixed(1)}) rotate(${(o * 180 / Math.PI).toFixed(1)})">${l.map((t, i) => `<tspan x="0" y="${((i - (l.length - 1) / 2) * f * 1.08).toFixed(1)}" ${DROBNE.test(t) ? 'class="z-d"' : ''}>${e(t)}</tspan>`).join('')}</text></a>`;
   };
   return `<svg class="wach" viewBox="0 0 ${W} ${Y + 2}" role="group" aria-label="Wachlarz przodków. Dotknij pola, żeby przejść do osoby.">${Array.from({ length: 2 ** (G + 1) - 1 }, (_, i) => jeden(i + 1)).join('')}</svg>`;
 }
