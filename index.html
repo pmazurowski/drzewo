@@ -43,6 +43,9 @@ body[data-f=pewne] .lista :is(.s-prawdopodobne,.s-poszlaka),body[data-f=prawdopo
 .wach .s-pewne path{fill:var(--green)} .wach .s-pewne text{fill:#fff} .wach .s-prawdopodobne path{fill:var(--yel)} .wach .s-poszlaka path{fill:#fff;stroke:var(--red);stroke-dasharray:3 2} .wach .pusty{fill:#e9e9e9}
 .wach .linia{fill:none;stroke:none} .wach .kreska{fill:none;stroke:var(--ink);stroke-width:1} .wach .kreska.dalej{stroke:#b5b5b5} .wach .wiek{fill:var(--ink);dominant-baseline:auto;letter-spacing:.12em} .wach .tlo{stroke:#fff;stroke-width:.6em;stroke-linejoin:round} .wach .wiek.dalej{fill:#6b6b6b}
 .wach a:hover path{filter:brightness(.92)}
+.wach{max-width:none;user-select:none} .kolo{position:relative} .lupa{display:flex;gap:8px;margin:0 0 8px} .kolo:not(.blisko) .lupa :not(:first-child){display:none}
+.blisko .okienko{max-height:calc(100vh - 90px);overflow:auto;border:3px solid var(--ink);border-radius:4px;cursor:grab} .blisko .okienko:active{cursor:grabbing}
+@media(min-width:1000px){.lupa{position:absolute;z-index:5;top:12px;right:28px;margin:0}}
 
 /* mapa z rodzeństwem: rodzice, pod nimi rząd dzieci, pod każdym mąż albo żona i dzieci */
 .mapa{margin:6px 0 10px} .mapa [aria-pressed=true]{background:var(--ink);color:#fff}
@@ -95,4 +98,4 @@ details.pan{border-top:3px solid var(--ink);padding:10px 0} details.pan>summary{
 <body><main id="app"><p class="muted">Wczytuję…</p></main>
 <dialog id="okno"></dialog><dialog id="skan" aria-label="Dokument"></dialog>
 <div id="pasek" role="status" hidden></div>
-<script type="module" src="app.js?v=bc442c2e"></script></body></html>
+<script type="module" src="app.js?v=3024967e"></script></body></html>

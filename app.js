@@ -92,13 +92,14 @@ const MIES = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lip
 const urodz = d => { const m = /^(\d{1,2}) (\S+) (\d{4})/.exec((d.fakty || []).find(f => f.t === 'Urodzenie')?.w), i = m ? MIES.indexOf(m[2]) + 1 : 0; return i ? `${m[1].padStart(2, 0)}.${String(i).padStart(2, 0)}.${m[3]}` : /^(?:ur\. )?((?:ok\. )?\d{4})/.exec(d.lata)?.[1]; };   // pełna data z informacji „Urodzenie”, a gdy jej nie ma, sam rok
 const DROBNE = /^\(|^(ok\. )?\d/, linie = d => { const [, w, a, b] = d.imie.trim().match(/^(.*?)(?:\s+(?:z\s+d(?:\.|omu)\s+(.+)|\((.+)\)))?$/), i = w.lastIndexOf(' '), pan = a || b; return [i > 0 && w.slice(0, i), w.slice(i + 1), pan && `(${pan})`, urodz(d)].filter(Boolean); };   // imię / nazwisko / (panieńskie) / data urodzenia
 const RZYM = { 21: 'XXI', 20: 'XX', 19: 'XIX', 18: 'XVIII', 17: 'XVII', 16: 'XVI', 15: 'XV' };
+let lupa = 1;                                              // powiększenie koła; przy 1 widać całe
 function wachlarz() {
-  const W = app.clientWidth - 2 * parseFloat(getComputedStyle(app).paddingLeft), duzy = innerWidth >= 1000;   // na telefonie w polach są tylko imiona i lata, bo więcej by się nie zmieściło
-  const X = W / 2, Y = duzy ? Math.min(X, Math.max(W * .4, innerHeight - 180, 560)) : X;                       // na komputerze łuk jest spłaszczony, żeby cały mieścił się na ekranie
-  const naj = Math.max(1, ...osoby().map(x => +x.data.slot || 0)), G = Math.min(6, Math.max(4, Math.floor(Math.log2(naj)))), poza = osoby().filter(x => +x.data.slot >= 2 ** (G + 1)).length;   // 7 pokoleń: w ósmym pola mają 17 px i napisów nie da się przeczytać
+  const W0 = app.clientWidth - 2 * parseFloat(getComputedStyle(app).paddingLeft), W = W0 * lupa, komp = innerWidth >= 1000, duzy = komp || W >= 900;   // na telefonie w polach są tylko imiona i lata, bo więcej by się nie zmieściło
+  const X = W / 2, Y = komp ? lupa * Math.min(W0 / 2, Math.max(W0 * .4, innerHeight - 180, 560)) : X;                       // na komputerze łuk jest spłaszczony, żeby cały mieścił się na ekranie
+  const naj = Math.max(1, ...osoby().map(x => +x.data.slot || 0)), G = Math.min(lupa > 1 ? 99 : 6, Math.max(4, Math.floor(Math.log2(naj)))), poza = osoby().filter(x => +x.data.slot >= 2 ** (G + 1)).length;   // bez powiększenia 7 pokoleń: w ósmym pola mają 17 px i napisów nie da się przeczytać
   // wieki: średni rok urodzenia w pokoleniu, a gdy nikt nie ma daty, 30 lat mniej niż pokolenie niżej; kreska z nazwą wieku zamyka pokolenia, które są pod nim
   const wiek = []; for (let g = 0, rok = 2025; g <= G + 1; g++) { const l = osoby().filter(x => Math.floor(Math.log2(x.data.slot)) === g).map(x => +urodz(x.data)?.slice(-4)).filter(Boolean); wiek.push(Math.ceil((rok = l.length ? l.reduce((a, b) => a + b) / l.length : rok - 30) / 100)); }
-  const gr = duzy ? .04 : .06, paski = wiek.slice(0, -1).flatMap((w, g) => g === G || w !== wiek[g + 1] ? [[g, w]] : []), dalej = wiek[G] !== wiek[G + 1];
+  const gr = (komp ? .04 : .06) / Math.sqrt(lupa), paski = wiek.slice(0, -1).flatMap((w, g) => g === G || w !== wiek[g + 1] ? [[g, w]] : []), dalej = wiek[G] !== wiek[G + 1];
   const zwin = (r, g) => r * (1 - gr * (paski.length + dalej)) + gr * paski.filter(([b]) => b < g).length;
   const od = g => g < 1 ? 0 : g < 4 ? .12 + (g - 1) * .135 : .39 + (g - 3) * .61 / (G - 2), pkt = (r, k) => `${(X + X * r * Math.cos(k)).toFixed(1)} ${(Y + Y * r * Math.sin(k)).toFixed(1)}`;
   const jeden = n => {
@@ -113,13 +114,23 @@ function wachlarz() {
     });
     // poziomo, wzdłuż łuku albo wzdłuż promienia: wygrywa większa czcionka, przy podobnej ta bliżej poziomu
     // to samo z imieniem i nazwiskiem w jednej linii: w wąskich polach starszych pokoleń napis jest wtedy dwa razy większy
-    const [, f, o, l] = warianty.flatMap(l => { const dl = Math.max(...l.map(t => t.length * (DROBNE.test(t) ? .42 : .47))); return [0, Math.atan2(Y * Math.cos(s), -X * Math.sin(s)), Math.atan(Y * Math.sin(s) / (X * Math.cos(s)))].map(o => { let f = duzy ? 24 : 13; while (f > 4 && !wejdzie(f, o, l, dl)) f -= .5; return [f * (1 + .35 * Math.cos(o)), f, o, l]; }); }).sort((p, q) => q[0] - p[0])[0];
-    return `<a href="#o-${e(x.id)}" class="s-${pew(x.data.pewnosc)}" aria-label="${e(x.data.imie)}, ${PEW[pew(x.data.pewnosc)][1].toLowerCase()}"><path d="${ksztalt}"/><text style="font-size:${f}px" transform="translate(${(X + cx).toFixed(1)} ${(Y + cy).toFixed(1)}) rotate(${(o * 180 / Math.PI).toFixed(1)})">${l.map((t, i) => `<tspan x="0" y="${((i - (l.length - 1) / 2) * f * 1.08).toFixed(1)}" ${DROBNE.test(t) ? 'class="z-d"' : ''}>${e(t)}</tspan>`).join('')}</text></a>`;
+    const [, f, o, l] = warianty.flatMap(l => { const dl = Math.max(...l.map(t => t.length * (DROBNE.test(t) ? .42 : .47))); return [0, Math.atan2(Y * Math.cos(s), -X * Math.sin(s)), Math.atan(Y * Math.sin(s) / (X * Math.cos(s)))].map(o => { let f = Math.max(duzy ? 24 : 13, W / 64); while (f > 4 && !wejdzie(f, o, l, dl)) f *= .97; return [f * (1 + .35 * Math.cos(o)), f, o, l]; }); }).sort((p, q) => q[0] - p[0])[0];
+    return `<a href="#o-${e(x.id)}" class="s-${pew(x.data.pewnosc)}" aria-label="${e(x.data.imie)}, ${PEW[pew(x.data.pewnosc)][1].toLowerCase()}"><path d="${ksztalt}"/><text style="font-size:${f.toFixed(1)}px" transform="translate(${(X + cx).toFixed(1)} ${(Y + cy).toFixed(1)}) rotate(${(o * 180 / Math.PI).toFixed(1)})">${l.map((t, i) => `<tspan x="0" y="${((i - (l.length - 1) / 2) * f * 1.08).toFixed(1)}" ${DROBNE.test(t) ? 'class="z-d"' : ''}>${e(t)}</tspan>`).join('')}</text></a>`;
   };
   const luk = r => `M${pkt(r, Math.PI)}${[1.5, 2].map(q => `A${X * r} ${Y * r} 0 0 1 ${pkt(r, Math.PI * q)}`).join('')}`;   // łuk w dwóch ćwiartkach: przy pełnym półkolu zaokrąglenie punktów przesuwa go o kilka px
   const fw = Math.max(Y * gr * .33, 6.5);   // napis z wiekiem; na telefonie nie mniej niż 6,5 px, bo byłby nieczytelny
   const pasek = (r, w, kl) => `<path class="kreska ${kl}" d="${luk(r + gr * .5)}"/><path id="wiek-${w}" class="linia" d="${luk(r + gr * .5 - fw * .35 / Y)}"/>${['tlo" aria-hidden="true', kl].map(k => `<text class="wiek ${k}" style="font-size:${fw.toFixed(1)}px">${[20, 50, 80].map(m => `<textPath href="#wiek-${w}" startOffset="${m}%">${RZYM[w] || w} WIEK</textPath>`).join('')}</text>`).join('')}`;   // „tlo” to biała obwódka pod napisem: przerywa kreskę, a nie zasłania sąsiednich liter
-  return `<svg class="wach" viewBox="0 0 ${W} ${Y + 2}" role="group" aria-label="Wachlarz przodków. Dotknij pola, żeby przejść do osoby.">${Array.from({ length: 2 ** (G + 1) - 1 }, (_, i) => jeden(i + 1)).join('')}${paski.map(([g, w]) => pasek(zwin(od(g + 1), g), w, '')).join('')}${dalej ? pasek(1 - gr, wiek[G + 1], 'dalej') : ''}</svg>${poza ? `<p class="muted small" style="text-align:center">Jeszcze starsi przodkowie (${poza}) są niżej, w części „Drzewo”.</p>` : ''}`;
+  return `<svg class="wach" style="width:${lupa * 100}%" viewBox="0 0 ${W} ${Y + 2}" role="group" aria-label="Wachlarz przodków. Dotknij pola, żeby przejść do osoby.">${Array.from({ length: 2 ** (G + 1) - 1 }, (_, i) => jeden(i + 1)).join('')}${paski.map(([g, w]) => pasek(zwin(od(g + 1), g), w, '')).join('')}${dalej ? pasek(1 - gr, wiek[G + 1], 'dalej') : ''}</svg>${poza ? `<p class="muted small" style="text-align:center">Widać 7 pokoleń. Najstarszych przodków (${poza}) zobaczysz po powiększeniu koła.</p>` : ''}`;
+}
+// zmiana powiększenia: osoba spod punktu (x, y) zostaje w tym samym miejscu ekranu, choć pola zmieniają rozmiar
+function powieksz(ile, x, y) {
+  const o = $('.okienko'), r = o.getBoundingClientRect(), srodek = a => { const p = a.getBoundingClientRect(); return [p.left + p.width / 2, p.top + p.height / 2]; };
+  x ??= r.left + r.width / 2; y ??= r.top + r.height / 2;
+  const href = document.elementFromPoint(x, y)?.closest('.wach a')?.getAttribute('href'), pole = () => href && $(`.wach a[href="${href}"]`), s = $('.wach').getBoundingClientRect(), bylo = pole() ? srodek(pole()) : [x, y], sl = o.scrollLeft, st = o.scrollTop;
+  lupa = Math.min(Math.max(1, 7500 / s.width * lupa), ile < 1.05 ? 1 : ile);
+  o.innerHTML = wachlarz(); o.parentNode.classList.toggle('blisko', lupa > 1); o.scrollTo(sl, st);
+  const n = $('.wach').getBoundingClientRect(), jest = pole() ? srodek(pole()) : [n.left + (x - s.left) / s.width * n.width, n.top + (y - s.top) / s.height * n.height];
+  o.scrollBy(jest[0] - bylo[0], jest[1] - bylo[1]);
 }
 const ileCzego = (n, a, b, c) => `${n} ${n === 1 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c}`;
 const grupy = rodzaj => { const m = new Map(); osoby().filter(x => x.data.miejsce === rodzaj).forEach(x => m.set(x.data.grupa || 'Inne', [...m.get(x.data.grupa || 'Inne') || [], x])); return [...m].map(([g, l]) => `<h3>${e(g)}</h3><div class="lista">${l.sort((a, b) => (a.data.nr || 0) - (b.data.nr || 0)).map(karta).join('')}</div>`).join(''); };
@@ -139,12 +150,12 @@ function rodziny() {
 }
 function rysuj() {
   ekran = 'drzewo'; czeka = false; if (!pasek.dataset.siec) cicho();
-  const krewni = osoby().filter(x => x.data.miejsce !== 'kandydat'), nowi = konta.filter(k => !k.approved), W = ja.is_owner, kosz = [...wszystko, ...kom].filter(x => x.deleted), y = scrollY;
+  const krewni = osoby().filter(x => x.data.miejsce !== 'kandydat'), nowi = konta.filter(k => !k.approved), W = ja.is_owner, kosz = [...wszystko, ...kom].filter(x => x.deleted), y = scrollY, ok = $('.okienko'), ks = [ok?.scrollLeft || 0, ok?.scrollTop || 0];
   app.innerHTML = `<header class="gora"><p class="eyebrow"><span>${ileCzego(krewni.length, 'osoba', 'osoby', 'osób')} · ${ileCzego(doki().length, 'dokument', 'dokumenty', 'dokumentów')}</span><span>${W ? '<button class="lnk" data-a="zmiany">Historia zmian</button> &nbsp; ' : ''}<button class="lnk" data-a="wyloguj">Wyloguj</button></span></p><h1>Drzewo rodziny</h1></header>
   ${W && nowi.length ? `<div class="card uwaga" style="margin-top:14px"><h3 style="margin-top:0">Czekają na wpuszczenie: ${nowi.length}</h3>${nowi.map(konto).join('')}</div>` : ''}
   <div class="filtr" role="group" aria-label="Pokaż informacje">${[['', 'Wszystko'], ...Object.entries(PEW).map(([k, v]) => [k, k === 'poszlaka' ? 'Poszlaki' : v[1]])].map(([k, t]) => `<button data-a="filtr" data-id="${k}" aria-pressed="${filtr === k}">${k ? znak(k, false) : ''}${t}</button>`).join('')}</div>
   <div class="btns mapa" role="group" aria-label="Widok mapy">${[['', 'Przodkowie'], ['rodz', 'Z rodzeństwem']].map(([k, t]) => `<button class="btn" data-a="mapa" data-id="${k}" aria-pressed="${mapa === k}">${t}</button>`).join('')}${W && mapa ? '<button class="btn pri" data-a="krewny">Dodaj krewnego</button>' : ''}</div>
-  ${mapa ? rodziny() : wachlarz()}
+  ${mapa ? rodziny() : `<div class="kolo${lupa > 1 ? ' blisko' : ''}"><div class="lupa" role="group" aria-label="Powiększenie koła"><button class="btn" data-a="lupa" data-id="1.5" title="Możesz też kręcić kółkiem myszy z wciśniętym Ctrl">+ Powiększ</button><button class="btn" data-a="lupa" data-id="0.667" aria-label="Pomniejsz">−</button><button class="btn" data-a="lupa" data-id="0">Całe koło</button></div><div class="okienko">${wachlarz()}</div></div>`}
   <section class="drzewo"><h2>Drzewo</h2><p class="lead">Każde wcięcie to pokolenie wyżej. Dotknij osoby, żeby zobaczyć szczegóły, dokumenty i komentarze.</p><ul>${galaz(1) || `<li><div class="brak">Pusto. ${W ? 'Wczytaj pliki na dole strony.' : ''}</div></li>`}</ul></section>
   <section><h2>Kuzyni i boczne gałęzie</h2><p class="lead">Twoje rodzeństwo oraz rodzeństwo Twoich przodków z rodzinami. Dzieci rodzeństwa mamy i taty to Twoi kuzyni.</p>${grupy('boczna')}</section>
   <section><h2>Tropy do sprawdzenia</h2><p class="lead">Kandydaci z ksiąg. Pasują częściowo, więc nie ma ich w drzewie.</p>${grupy('kandydat')}</section>
@@ -154,7 +165,7 @@ function rysuj() {
     <details class="pan" data-p="konta"><summary>Osoby z dostępem (${konta.length - nowi.length})</summary>${konta.filter(k => k.approved).map(konto).join('')}</details>
     <details class="pan" data-p="kosz"><summary>Kosz (${kosz.length})</summary>${kosz.map(x => `<div class="brak" style="margin-top:8px"><span>${e(x.data ? x.data.imie || x.data.tytul : x.author_name + ': ' + x.body.slice(0, 90))}</span><button data-a="${x.data ? 'przywroc' : 'kom-wroc'}" data-id="${e(x.id)}">Przywróć</button></div>`).join('') || '<p class="muted">Pusty.</p>'}</details>
     <details class="pan" data-p="pliki"><summary>Pliki i kopia</summary><p class="small">Wczytaj z folderu <b>drzewo-genealogiczne</b>: zaznacz plik drzewo.json i skany. Wpisów poprawionych przez Ciebie na stronie wczytywanie nie zmienia.</p><div class="btns"><label class="btn pri" style="margin:0">Wczytaj pliki<input type="file" id="wczytaj" multiple accept=".json,.jpg,.jpeg,.png,.webp" style="position:absolute;opacity:0;width:1px;height:1px"></label><button class="btn" data-a="kopia">Pobierz kopię</button></div><p id="wynik" class="small" role="status" style="white-space:pre-wrap;margin-top:10px"></p></details></section>` : ''}`;
-  document.body.dataset.f = filtr; app.querySelectorAll('.pan').forEach(p => p.open = otwarte.has('pan-' + p.dataset.p)); scrollTo({ top: y, behavior: 'instant' }); obrazki(app);
+  document.body.dataset.f = filtr; app.querySelectorAll('.pan').forEach(p => p.open = otwarte.has('pan-' + p.dataset.p)); scrollTo({ top: y, behavior: 'instant' }); obrazki(app); $('.okienko')?.scrollTo(...ks);
 }
 const konto = k => `<div class="brak" style="margin-top:8px;color:var(--ink);border-style:solid"><span><b>${e(k.first_name)} ${e(k.last_name)}</b><br><span class="small">${e(k.email)} · ${e(k.phone)}</span></span>${k.is_owner ? '<span class="muted">właściciel</span>' : `<span>${k.approved ? `<button data-a="odbierz" data-id="${k.id}">Odbierz dostęp</button>` : `<button class="btn pri" style="text-decoration:none;color:var(--ink)" data-a="wpusc" data-id="${k.id}">Wpuść</button>`} <button data-a="usun-konto" data-id="${k.id}">Usuń konto</button></span>`}</div>`;
 
@@ -223,7 +234,7 @@ const A = {
   wyloguj: async () => { await http('POST', '/auth/v1/logout?scope=local').catch(() => {}); zapiszSes(null); szkice = {}; otwarte.clear(); wejscie(); },
   filtr: b => { filtr = b.dataset.id; document.body.dataset.f = filtr; app.querySelectorAll('.filtr button').forEach(x => x.setAttribute('aria-pressed', x.dataset.id === filtr)); },
   skan: b => otworzSkan(b.dataset.id), zamknij: b => b.closest('dialog').close(),
-  edytuj: b => formularz(b.dataset.id, wez(b.dataset.id).kind), nowa: b => formularz(null, 'osoba', +b.dataset.slot || 0), krewny: b => formularz(null, 'osoba', 0, b.dataset.id || ''), mapa: b => { mapa = b.dataset.id; rysuj(); }, 'nowy-dok': () => formularz(null, 'dokument'),
+  edytuj: b => formularz(b.dataset.id, wez(b.dataset.id).kind), nowa: b => formularz(null, 'osoba', +b.dataset.slot || 0), krewny: b => formularz(null, 'osoba', 0, b.dataset.id || ''), mapa: b => { mapa = b.dataset.id; lupa = 1; rysuj(); }, lupa: b => powieksz(lupa * b.dataset.id), 'nowy-dok': () => formularz(null, 'dokument'),
   'rzad-dodaj': () => $('#fakty').insertAdjacentHTML('beforeend', rzad()), 'rzad-usun': b => b.closest('.rzad').remove(),
   kosz: b => { const x = wez(b.dataset.id); if (+x.data.slot && (slot(2 * x.data.slot) || slot(2 * x.data.slot + 1))) return powiedz('Najpierw przenieś rodziców tej osoby, inaczej znikną z drzewa.'); naPewno(x.data.imie || x.data.tytul, 'kosz-tak', x.id); },
   'kosz-tak': async b => { await api('PATCH', R + 'items?id=eq.' + encodeURIComponent(b.dataset.id), { deleted: true }); okno.close(); skan.close(); await odswiez(true); powiedz('W Koszu. Cofniesz to w „Historia zmian”.'); },
@@ -281,7 +292,14 @@ document.addEventListener('input', v => { const f = v.target.closest('form[data-
 document.addEventListener('change', v => { if (v.target.id === 'wczytaj') { const l = [...v.target.files]; v.target.value = ''; proba(() => wczytaj(l)); } });
 document.addEventListener('toggle', v => { const d = v.target, k = d.id?.startsWith('o-') ? d.id.slice(2) : d.dataset?.p && 'pan-' + d.dataset.p; if (k) d.open ? otwarte.add(k) : otwarte.delete(k); if (d.open) obrazki(d); }, true);
 for (const d of [okno, skan]) d.addEventListener('close', () => { if (czeka && ekran === 'drzewo' && !okno.open && !skan.open) rysuj(); });
-addEventListener('resize', () => { const w = $('.wach'); if (w) { w.nextElementSibling?.matches('p') && w.nextElementSibling.remove(); w.outerHTML = wachlarz(); } });
+addEventListener('resize', () => { const o = $('.okienko'); if (o) o.innerHTML = wachlarz(); });
+let cel = 0;                                               // powiększenie, do którego dokręciło kółko; rysowanie najwyżej raz na klatkę
+app.addEventListener('wheel', v => { if (v.ctrlKey && v.target.closest('.wach')) { v.preventDefault(); const nowe = !cel; cel = (cel || lupa) * Math.exp(-Math.max(-30, Math.min(30, v.deltaY)) / 100); if (nowe) requestAnimationFrame(() => { powieksz(cel, v.clientX, v.clientY); cel = 0; }); } }, { passive: false });
+let ciag = null;                                           // przeciąganie powiększonego koła myszą; na telefonie przesuwa się samo palcem
+addEventListener('pointerdown', v => { const o = lupa > 1 && v.pointerType === 'mouse' && !v.button && v.target.closest('.wach')?.parentNode; ciag = o && { o, x: v.clientX, y: v.clientY, sl: o.scrollLeft, st: o.scrollTop }; });
+addEventListener('pointermove', v => { if (!ciag || !v.buttons) return; const x = v.clientX - ciag.x, y = v.clientY - ciag.y; ciag.ruch ||= Math.hypot(x, y) > 5; if (ciag.ruch) ciag.o.scrollTo(ciag.sl - x, ciag.st - y); });
+app.addEventListener('dragstart', v => v.target.closest?.('.wach') && v.preventDefault());
+app.addEventListener('click', v => { if (ciag?.ruch && v.target.closest('.wach')) { v.preventDefault(); v.stopPropagation(); } }, true);
 document.addEventListener('visibilitychange', () => document.hidden || odswiez());
 setInterval(() => document.hidden || wToku || odswiez(), 5000);
 if (SB_URL) odswiez(true); else app.innerHTML = '<div class="wej"><h1>Drzewo rodziny</h1><p style="margin-top:12px">Strona jest w przygotowaniu.</p></div>';
