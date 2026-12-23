@@ -78,7 +78,7 @@ function karta(x) {
   return `<details class="os s-${pew(d.pewnosc)}" id="o-${e(x.id)}" ${otwarte.has(x.id) ? 'open' : ''}><summary>${znak(d.pewnosc, false)}<span class="nm"><b>${e(d.imie)}</b><small>${e([d.lata, d.kim].filter(Boolean).join(' · '))}</small></span>${ile ? `<span class="ile" title="Komentarze i poszlaki">${ile}</span>` : ''}</summary>
   <div class="tresc"><dl>${(d.fakty || []).map(f => `<div class="fakt s-${pew(f.p)}"><dt>${e(f.t)}${znak(f.p)}</dt><dd>${e(f.w)}${f.z ? `<small>Źródło: ${e(f.z)}</small>` : ''}</dd></div>`).join('')}</dl>${d.notatka ? `<p style="margin-top:10px;white-space:pre-wrap">${e(d.notatka)}</p>` : ''}
   ${moje.length ? `<h4>Dokumenty</h4><div class="doki">${moje.map(kafel).join('')}</div>` : ''}${komentarze(x.id)}
-  ${ja.is_owner ? `<div class="btns"><button class="btn" data-a="edytuj" data-id="${e(x.id)}">Edytuj</button><button class="btn" data-a="historia" data-id="${e(x.id)}">Historia</button><button class="btn zle" data-a="kosz" data-id="${e(x.id)}">Do kosza</button></div>` : ''}</div></details>`;
+  ${ja.is_owner ? `<div class="btns"><button class="btn" data-a="edytuj" data-id="${e(x.id)}">Edytuj</button>${d.miejsce === 'kandydat' ? '' : `<button class="btn" data-a="krewny" data-id="${e(x.id)}">Dodaj krewnego</button>`}<button class="btn" data-a="historia" data-id="${e(x.id)}">Historia</button><button class="btn zle" data-a="kosz" data-id="${e(x.id)}">Do kosza</button></div>` : ''}</div></details>`;
 }
 const plus = (n, t) => ja.is_owner ? `<button data-a="nowa" data-slot="${n}">${t}</button>` : '';
 function galaz(n) {
@@ -95,7 +95,7 @@ const RZYM = { 21: 'XXI', 20: 'XX', 19: 'XIX', 18: 'XVIII', 17: 'XVII', 16: 'XVI
 function wachlarz() {
   const W = app.clientWidth - 2 * parseFloat(getComputedStyle(app).paddingLeft), duzy = innerWidth >= 1000;   // na telefonie w polach są tylko imiona i lata, bo więcej by się nie zmieściło
   const X = W / 2, Y = duzy ? Math.min(X, Math.max(W * .4, innerHeight - 180, 560)) : X;                       // na komputerze łuk jest spłaszczony, żeby cały mieścił się na ekranie
-  const naj = Math.max(1, ...osoby().map(x => +x.data.slot || 0)), G = Math.min(7, Math.max(4, Math.floor(Math.log2(naj))));
+  const naj = Math.max(1, ...osoby().map(x => +x.data.slot || 0)), G = Math.min(6, Math.max(4, Math.floor(Math.log2(naj)))), poza = osoby().filter(x => +x.data.slot >= 2 ** (G + 1)).length;   // 7 pokoleń: w ósmym pola mają 17 px i napisów nie da się przeczytać
   // wieki: średni rok urodzenia w pokoleniu, a gdy nikt nie ma daty, 30 lat mniej niż pokolenie niżej; kreska z nazwą wieku zamyka pokolenia, które są pod nim
   const wiek = []; for (let g = 0, rok = 2025; g <= G + 1; g++) { const l = osoby().filter(x => Math.floor(Math.log2(x.data.slot)) === g).map(x => +urodz(x.data)?.slice(-4)).filter(Boolean); wiek.push(Math.ceil((rok = l.length ? l.reduce((a, b) => a + b) / l.length : rok - 30) / 100)); }
   const gr = duzy ? .04 : .06, paski = wiek.slice(0, -1).flatMap((w, g) => g === G || w !== wiek[g + 1] ? [[g, w]] : []), dalej = wiek[G] !== wiek[G + 1];
@@ -105,32 +105,48 @@ function wachlarz() {
     const g = Math.floor(Math.log2(n)), kat = Math.PI / 2 ** g, a = Math.PI + (n - 2 ** g) * kat, b = a + kat, x = slot(n), r = zwin(od(g), g), R = zwin(od(g + 1), g), sr = (r + R) / 2, s = (a + b) / 2;
     const ksztalt = `M${pkt(r, a)}A${X * r} ${Y * r} 0 0 1 ${pkt(r, b)}L${pkt(R, b)}A${X * R} ${Y * R} 0 0 0 ${pkt(R, a)}Z`;
     if (!x) return `<path class="pusty" d="${ksztalt}"/>`;
-    const l = duzy ? linie(x.data) : [linie(x.data)[0], urodz(x.data)?.replace(/^\d\d\.\d\d\./, '')].filter(Boolean), dl = Math.max(...l.map(t => t.length * (DROBNE.test(t) ? .42 : .47))), cx = X * sr * Math.cos(s), cy = Y * sr * Math.sin(s);
+    const pl = linie(x.data), warianty = duzy ? [pl, pl.length > 2 && [pl[0] + ' ' + pl[1], ...pl.slice(2)]].filter(Boolean) : [[pl[0], urodz(x.data)?.replace(/^\d\d\.\d\d\./, '')].filter(Boolean)], cx = X * sr * Math.cos(s), cy = Y * sr * Math.sin(s);
     // czy prostokąt napisu (czcionka f, obrót o) leży w polu: 8 punktów brzegu z zapasem 3 px
-    const wejdzie = (f, o) => [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]].every(([i, j]) => {
+    const wejdzie = (f, o, l, dl) => [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]].every(([i, j]) => {
       const u = i * (dl * f / 2 + 3), v = j * (l.length * f * .54 + 3), px = (cx + u * Math.cos(o) - v * Math.sin(o)) / X, py = (cy + u * Math.sin(o) + v * Math.cos(o)) / Y, q = Math.hypot(px, py), k = Math.atan2(py, px) + 2 * Math.PI;
       return py <= 0 && q >= r && q <= R && k >= a && k <= b;
     });
     // poziomo, wzdłuż łuku albo wzdłuż promienia: wygrywa większa czcionka, przy podobnej ta bliżej poziomu
-    const [, f, o] = [0, Math.atan2(Y * Math.cos(s), -X * Math.sin(s)), Math.atan(Y * Math.sin(s) / (X * Math.cos(s)))].map(o => { let f = duzy ? 24 : 13; while (f > 4 && !wejdzie(f, o)) f -= .5; return [f * (1 + .35 * Math.cos(o)), f, o]; }).sort((p, q) => q[0] - p[0])[0];
+    // to samo z imieniem i nazwiskiem w jednej linii: w wąskich polach starszych pokoleń napis jest wtedy dwa razy większy
+    const [, f, o, l] = warianty.flatMap(l => { const dl = Math.max(...l.map(t => t.length * (DROBNE.test(t) ? .42 : .47))); return [0, Math.atan2(Y * Math.cos(s), -X * Math.sin(s)), Math.atan(Y * Math.sin(s) / (X * Math.cos(s)))].map(o => { let f = duzy ? 24 : 13; while (f > 4 && !wejdzie(f, o, l, dl)) f -= .5; return [f * (1 + .35 * Math.cos(o)), f, o, l]; }); }).sort((p, q) => q[0] - p[0])[0];
     return `<a href="#o-${e(x.id)}" class="s-${pew(x.data.pewnosc)}" aria-label="${e(x.data.imie)}, ${PEW[pew(x.data.pewnosc)][1].toLowerCase()}"><path d="${ksztalt}"/><text style="font-size:${f}px" transform="translate(${(X + cx).toFixed(1)} ${(Y + cy).toFixed(1)}) rotate(${(o * 180 / Math.PI).toFixed(1)})">${l.map((t, i) => `<tspan x="0" y="${((i - (l.length - 1) / 2) * f * 1.08).toFixed(1)}" ${DROBNE.test(t) ? 'class="z-d"' : ''}>${e(t)}</tspan>`).join('')}</text></a>`;
   };
   const luk = r => `M${pkt(r, Math.PI)}${[1.5, 2].map(q => `A${X * r} ${Y * r} 0 0 1 ${pkt(r, Math.PI * q)}`).join('')}`;   // łuk w dwóch ćwiartkach: przy pełnym półkolu zaokrąglenie punktów przesuwa go o kilka px
   const fw = Math.max(Y * gr * .33, 6.5);   // napis z wiekiem; na telefonie nie mniej niż 6,5 px, bo byłby nieczytelny
   const pasek = (r, w, kl) => `<path class="kreska ${kl}" d="${luk(r + gr * .5)}"/><path id="wiek-${w}" class="linia" d="${luk(r + gr * .5 - fw * .35 / Y)}"/>${['tlo" aria-hidden="true', kl].map(k => `<text class="wiek ${k}" style="font-size:${fw.toFixed(1)}px">${[20, 50, 80].map(m => `<textPath href="#wiek-${w}" startOffset="${m}%">${RZYM[w] || w} WIEK</textPath>`).join('')}</text>`).join('')}`;   // „tlo” to biała obwódka pod napisem: przerywa kreskę, a nie zasłania sąsiednich liter
-  return `<svg class="wach" viewBox="0 0 ${W} ${Y + 2}" role="group" aria-label="Wachlarz przodków. Dotknij pola, żeby przejść do osoby.">${Array.from({ length: 2 ** (G + 1) - 1 }, (_, i) => jeden(i + 1)).join('')}${paski.map(([g, w]) => pasek(zwin(od(g + 1), g), w, '')).join('')}${dalej ? pasek(1 - gr, wiek[G + 1], 'dalej') : ''}</svg>`;
+  return `<svg class="wach" viewBox="0 0 ${W} ${Y + 2}" role="group" aria-label="Wachlarz przodków. Dotknij pola, żeby przejść do osoby.">${Array.from({ length: 2 ** (G + 1) - 1 }, (_, i) => jeden(i + 1)).join('')}${paski.map(([g, w]) => pasek(zwin(od(g + 1), g), w, '')).join('')}${dalej ? pasek(1 - gr, wiek[G + 1], 'dalej') : ''}</svg>${poza ? `<p class="muted small" style="text-align:center">Jeszcze starsi przodkowie (${poza}) są niżej, w części „Drzewo”.</p>` : ''}`;
 }
 const ileCzego = (n, a, b, c) => `${n} ${n === 1 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c}`;
 const grupy = rodzaj => { const m = new Map(); osoby().filter(x => x.data.miejsce === rodzaj).forEach(x => m.set(x.data.grupa || 'Inne', [...m.get(x.data.grupa || 'Inne') || [], x])); return [...m].map(([g, l]) => `<h3>${e(g)}</h3><div class="lista">${l.sort((a, b) => (a.data.nr || 0) - (b.data.nr || 0)).map(karta).join('')}</div>`).join(''); };
+// ---------- widok „Z rodzeństwem”: każda osoba spoza przodków ma pole wiez (rodzenstwo / dziecko / para) i do (id osoby, której to dotyczy) ----------
+let mapa = '';
+const WIEZ = { rodzenstwo: 'Brat albo siostra', dziecko: 'Syn albo córka', para: 'Mąż albo żona' };
+const bliscy = (id, w) => osoby().filter(x => x.data.wiez === w && x.data.do === id).sort((a, b) => (a.data.nr ?? 99) - (b.data.nr ?? 99));
+const wezel = (w, id) => { const d = wez(id).data; return w === 'rodzenstwo' && d.wiez && d.wiez !== 'para' ? [d.wiez, d.do] : w === 'dziecko' && +d.slot > 1 ? ['rodzenstwo', slot(d.slot >> 1).id] : [w, id]; };   // brat wujka = też rodzeństwo mamy; dziecko babci = rodzeństwo mamy
+const pole2 = (x, kl = '') => x ? `<a href="#o-${e(x.id)}" class="s-${pew(x.data.pewnosc)}${kl}"><b>${e(x.data.imie)}</b><small>${e(urodz(x.data) || x.data.lata)}</small></a>` : '<span class="brak">Jeszcze nie wiemy</span>';
+function dom(x) {                                          // osoba, pod nią mąż albo żona i dzieci; Twoja linia schodzi tylko przez rodziców, bo dalej jest na kole
+  const n = +x.data.slot, dz = n === 2 || n === 3 ? [slot(1), ...bliscy(slot(1).id, 'rodzenstwo')] : bliscy(x.id, 'dziecko');
+  return `<li>${pole2(x, n ? ' linia' : '')}${[n > 1 && slot(n ^ 1), ...bliscy(x.id, 'para')].filter(Boolean).map(p => pole2(p, ' malz')).join('')}${dz.length ? `<ul>${dz.map(dom).join('')}</ul>` : ''}</li>`;
+}
+function rodziny() {
+  const l = osoby().filter(x => +x.data.slot && bliscy(x.id, 'rodzenstwo').length).sort((a, b) => a.data.slot - b.data.slot), dalej = l.filter(x => +x.data.slot > 1);
+  return `<div class="rodz">${(l.some(x => [2, 3].includes(+x.data.slot)) ? dalej : l).map(x => { const br = bliscy(x.id, 'rodzenstwo'), n = +x.data.slot; return `<h3>${e(br[0].data.grupa || 'Rodzeństwo: ' + x.data.imie)}</h3><div class="para">${pole2(slot(2 * n))}${pole2(slot(2 * n + 1))}</div><ul class="rzadek">${[x, ...br].map(dom).join('')}</ul>`; }).join('') || '<p class="brak">Nie ma jeszcze żadnego rodzeństwa.</p>'}</div>`;
+}
 function rysuj() {
   ekran = 'drzewo'; czeka = false; if (!pasek.dataset.siec) cicho();
-  const przodkowie = osoby().filter(x => +x.data.slot), nowi = konta.filter(k => !k.approved), W = ja.is_owner, kosz = [...wszystko, ...kom].filter(x => x.deleted), y = scrollY;
-  app.innerHTML = `<header class="gora"><p class="eyebrow"><span>${ileCzego(przodkowie.length, 'osoba', 'osoby', 'osób')} · ${ileCzego(doki().length, 'dokument', 'dokumenty', 'dokumentów')}</span><span>${W ? '<button class="lnk" data-a="zmiany">Historia zmian</button> &nbsp; ' : ''}<button class="lnk" data-a="wyloguj">Wyloguj</button></span></p><h1>Drzewo rodziny</h1></header>
+  const krewni = osoby().filter(x => x.data.miejsce !== 'kandydat'), nowi = konta.filter(k => !k.approved), W = ja.is_owner, kosz = [...wszystko, ...kom].filter(x => x.deleted), y = scrollY;
+  app.innerHTML = `<header class="gora"><p class="eyebrow"><span>${ileCzego(krewni.length, 'osoba', 'osoby', 'osób')} · ${ileCzego(doki().length, 'dokument', 'dokumenty', 'dokumentów')}</span><span>${W ? '<button class="lnk" data-a="zmiany">Historia zmian</button> &nbsp; ' : ''}<button class="lnk" data-a="wyloguj">Wyloguj</button></span></p><h1>Drzewo rodziny</h1></header>
   ${W && nowi.length ? `<div class="card uwaga" style="margin-top:14px"><h3 style="margin-top:0">Czekają na wpuszczenie: ${nowi.length}</h3>${nowi.map(konto).join('')}</div>` : ''}
   <div class="filtr" role="group" aria-label="Pokaż informacje">${[['', 'Wszystko'], ...Object.entries(PEW).map(([k, v]) => [k, k === 'poszlaka' ? 'Poszlaki' : v[1]])].map(([k, t]) => `<button data-a="filtr" data-id="${k}" aria-pressed="${filtr === k}">${k ? znak(k, false) : ''}${t}</button>`).join('')}</div>
-  ${wachlarz()}
+  <div class="btns mapa" role="group" aria-label="Widok mapy">${[['', 'Przodkowie'], ['rodz', 'Z rodzeństwem']].map(([k, t]) => `<button class="btn" data-a="mapa" data-id="${k}" aria-pressed="${mapa === k}">${t}</button>`).join('')}${W && mapa ? '<button class="btn pri" data-a="krewny">Dodaj krewnego</button>' : ''}</div>
+  ${mapa ? rodziny() : wachlarz()}
   <section class="drzewo"><h2>Drzewo</h2><p class="lead">Każde wcięcie to pokolenie wyżej. Dotknij osoby, żeby zobaczyć szczegóły, dokumenty i komentarze.</p><ul>${galaz(1) || `<li><div class="brak">Pusto. ${W ? 'Wczytaj pliki na dole strony.' : ''}</div></li>`}</ul></section>
-  <section><h2>Kuzyni i boczne gałęzie</h2><p class="lead">Rodzeństwo Twoich przodków. Ich dzieci i wnuki to potencjalni kuzyni. Żyjących kuzynów jeszcze nie znamy z nazwiska.</p>${grupy('boczna')}</section>
+  <section><h2>Kuzyni i boczne gałęzie</h2><p class="lead">Twoje rodzeństwo oraz rodzeństwo Twoich przodków z rodzinami. Dzieci rodzeństwa mamy i taty to Twoi kuzyni.</p>${grupy('boczna')}</section>
   <section><h2>Tropy do sprawdzenia</h2><p class="lead">Kandydaci z ksiąg. Pasują częściowo, więc nie ma ich w drzewie.</p>${grupy('kandydat')}</section>
   <section><h2>Dokumenty</h2><p class="lead">Skan i tłumaczenie obok siebie.</p><div class="doki">${doki().map(kafel).join('')}</div>${W ? '<div class="btns"><button class="btn" data-a="nowy-dok">Dodaj dokument</button></div>' : ''}</section>
   <section><h2>Dopisz coś od siebie</h2><p class="lead">Dla informacji, które nie pasują do żadnej osoby powyżej.</p>${komentarze('ogolne', 'Wpisy ogólne')}</section>
@@ -163,12 +179,12 @@ const wybor = (n, t, l, w) => `<label>${t}<select name="${n}">${l.map(([k, s]) =
 const pewWybor = w => wybor('pewnosc', 'Pewność', Object.entries(PEW).map(([k, v]) => [k, v[1]]), pew(w));
 const wart = (n, t, w, inne = '') => `<label>${t}<input name="${n}" value="${e(w)}" ${inne}></label>`, tekst = (n, t, w, h = 3) => `<label>${t}<textarea name="${n}" rows="${h}">${e(w)}</textarea></label>`;
 const rzad = (f = {}) => `<div class="rzad" data-fakt>${wart('t', 'Co (np. Urodzenie)', f.t)}${wart('w', 'Informacja', f.w)}<div class="dwa">${pewWybor(f.p)}${wart('z', 'Źródło', f.z)}</div><button type="button" class="lnk" data-a="rzad-usun">Usuń tę informację</button></div>`;
-function formularz(id, rodzaj, slotNowy) {
-  const x = wez(id), d = x?.data || { pewnosc: 'poszlaka', slot: slotNowy, miejsce: slotNowy ? '' : 'boczna' };
+function formularz(id, rodzaj, slotNowy, kogo) {
+  const x = wez(id), d = x?.data || { pewnosc: kogo === undefined ? 'poszlaka' : 'pewne', slot: slotNowy, miejsce: slotNowy ? '' : 'boczna', ...(kogo !== undefined && { wiez: 'rodzenstwo', do: kogo }) };
   const wolne = osoby().filter(o => +o.data.slot).flatMap(o => [2 * o.data.slot, 2 * o.data.slot + 1]).filter(n => !slot(n));
   const miejsca = [...(x && +d.slot ? [['s' + d.slot, 'Zostaje: ' + (KTO(+d.slot) || 'początek drzewa')]] : []), ...wolne.map(n => ['s' + n, 'W drzewie, ' + KTO(n)]), ['boczna', 'Kuzyni i boczne gałęzie'], ['kandydat', 'Tropy do sprawdzenia'], ...(osoby().length ? [] : [['s1', 'Początek drzewa']])];
   okno.innerHTML = `<form data-f="${rodzaj}" data-id="${e(id || '')}" data-wer="${e(x?.synced_at || '')}"><h2>${x ? 'Edytuj' : rodzaj === 'osoba' ? 'Nowa osoba' : 'Nowy dokument'}</h2>${rodzaj === 'osoba'
-    ? wart('imie', 'Imię i nazwisko', d.imie, 'required') + wart('lata', 'Lata (np. 1886–1962)', d.lata) + wart('kim', 'Kim jest (np. prababcia)', d.kim) + pewWybor(d.pewnosc) + wybor('gdzie', 'Miejsce', miejsca, +d.slot ? 's' + d.slot : d.miejsce) + wart('grupa', 'Grupa (dla kuzynów i tropów)', d.grupa) + `<h4>Informacje</h4><div id="fakty">${(d.fakty || [{}]).map(rzad).join('')}</div><button type="button" class="btn" data-a="rzad-dodaj" style="margin-top:10px">Dodaj informację</button>` + tekst('notatka', 'Notatka', d.notatka)
+    ? wart('imie', 'Imię i nazwisko', d.imie, 'required') + wart('lata', 'Lata (np. 1886–1962)', d.lata) + wart('kim', 'Kim jest (np. prababcia)', d.kim) + pewWybor(d.pewnosc) + wybor('gdzie', 'Miejsce', miejsca, +d.slot ? 's' + d.slot : d.miejsce) + `<div class="wiez">${wybor('wiez', 'Pokrewieństwo', [['', 'nie wiadomo'], ...Object.entries(WIEZ)], d.wiez)}${wybor('do', 'Czyje? (np. czyj brat, syn albo żona)', [['', 'wybierz osobę'], ...osoby().filter(o => o.id !== id && o.data.miejsce !== 'kandydat').sort((a, b) => a.data.imie.localeCompare(b.data.imie, 'pl')).map(o => [o.id, [o.data.imie, o.data.kim || o.data.lata].filter(Boolean).join(', ')])], d.do)}</div>` + wart('grupa', 'Grupa (możesz zostawić pustą)', d.grupa) + `<h4>Informacje</h4><div id="fakty">${(d.fakty || [{}]).map(rzad).join('')}</div><button type="button" class="btn" data-a="rzad-dodaj" style="margin-top:10px">Dodaj informację</button>` + tekst('notatka', 'Notatka', d.notatka)
     : wart('tytul', 'Tytuł', d.tytul, 'required') + wart('rok', 'Rok', d.rok) + pewWybor(d.pewnosc) + `<label>${d.skan ? 'Zmień skan (zostaw puste, żeby nie zmieniać)' : 'Skan'}<br><input type="file" name="plik" accept="image/jpeg,image/png,image/webp"></label><h4>Kogo dotyczy</h4><div class="wyb">${osoby().map(o => `<label><input type="checkbox" name="osoby" value="${e(o.id)}" ${(d.osoby || []).includes(o.id) ? 'checked' : ''}>${e(o.data.imie)}</label>`).join('')}</div>` + tekst('tlumaczenie', 'Tłumaczenie', d.tlumaczenie, 7) + tekst('oryginal', 'Oryginał (odpis)', d.oryginal, 5) + tekst('uwagi', 'Uwagi', d.uwagi) + wart('zrodlo', 'Źródło', d.zrodlo) + wart('link', 'Link do archiwum (https://…)', d.link)}
     <p class="blad" role="alert" hidden></p><div class="btns"><button class="btn pri">Zapisz</button><button type="button" class="btn" data-a="zamknij">Anuluj</button></div></form>`;
   if (!okno.open) okno.showModal(); okno.scrollTop = 0;
@@ -199,7 +215,7 @@ async function wczytaj(pliki) {
 
 // ---------- obsługa ----------
 const naPewno = (co, akcja, id) => { okno.innerHTML = `<h2>Przenieść do Kosza?</h2><p style="margin-top:8px"><b>${e(co)}</b></p><div class="btns"><button class="btn pri" data-a="zamknij">Nie, zostaw</button><button class="btn zle" data-a="${akcja}" data-id="${e(id)}">Tak, do Kosza</button></div>`; if (!okno.open) okno.showModal(); };
-const POLA = { imie: 'imię i nazwisko', lata: 'lata', kim: 'kim jest', pewnosc: 'pewność', slot: 'miejsce', miejsce: 'miejsce', grupa: 'grupa', notatka: 'notatka', tytul: 'tytuł', rok: 'rok', skan: 'skan', osoby: 'kogo dotyczy', tlumaczenie: 'tłumaczenie', oryginal: 'oryginał', uwagi: 'uwagi', zrodlo: 'źródło', link: 'link' };
+const POLA = { imie: 'imię i nazwisko', lata: 'lata', kim: 'kim jest', pewnosc: 'pewność', slot: 'miejsce', miejsce: 'miejsce', grupa: 'grupa', wiez: 'pokrewieństwo', do: 'pokrewieństwo', notatka: 'notatka', tytul: 'tytuł', rok: 'rok', skan: 'skan', osoby: 'kogo dotyczy', tlumaczenie: 'tłumaczenie', oryginal: 'oryginał', uwagi: 'uwagi', zrodlo: 'źródło', link: 'link' };
 const nowe = (a = [], b = []) => a.filter(x => !b.some(y => rowne(x, y))).map(x => x.t);
 const zmienione = (a, b) => { const l = new Set([...nowe(b.fakty, a.fakty), ...nowe(a.fakty, b.fakty), ...Object.keys(POLA).filter(k => !rowne(a[k] || '', b[k] || '')).map(k => POLA[k])]); return l.size ? 'Zmieniono: ' + [...l].join(', ') : ''; };
 const A = {
@@ -207,7 +223,7 @@ const A = {
   wyloguj: async () => { await http('POST', '/auth/v1/logout?scope=local').catch(() => {}); zapiszSes(null); szkice = {}; otwarte.clear(); wejscie(); },
   filtr: b => { filtr = b.dataset.id; document.body.dataset.f = filtr; app.querySelectorAll('.filtr button').forEach(x => x.setAttribute('aria-pressed', x.dataset.id === filtr)); },
   skan: b => otworzSkan(b.dataset.id), zamknij: b => b.closest('dialog').close(),
-  edytuj: b => formularz(b.dataset.id, wez(b.dataset.id).kind), nowa: b => formularz(null, 'osoba', +b.dataset.slot || 0), 'nowy-dok': () => formularz(null, 'dokument'),
+  edytuj: b => formularz(b.dataset.id, wez(b.dataset.id).kind), nowa: b => formularz(null, 'osoba', +b.dataset.slot || 0), krewny: b => formularz(null, 'osoba', 0, b.dataset.id || ''), mapa: b => { mapa = b.dataset.id; rysuj(); }, 'nowy-dok': () => formularz(null, 'dokument'),
   'rzad-dodaj': () => $('#fakty').insertAdjacentHTML('beforeend', rzad()), 'rzad-usun': b => b.closest('.rzad').remove(),
   kosz: b => { const x = wez(b.dataset.id); if (+x.data.slot && (slot(2 * x.data.slot) || slot(2 * x.data.slot + 1))) return powiedz('Najpierw przenieś rodziców tej osoby, inaczej znikną z drzewa.'); naPewno(x.data.imie || x.data.tytul, 'kosz-tak', x.id); },
   'kosz-tak': async b => { await api('PATCH', R + 'items?id=eq.' + encodeURIComponent(b.dataset.id), { deleted: true }); okno.close(); skan.close(); await odswiez(true); powiedz('W Koszu. Cofniesz to w „Historia zmian”.'); },
@@ -241,8 +257,11 @@ const F = {
   async osoba(f, el) {
     const x = wez(el.dataset.id), s = /^s(\d+)$/.exec(f.gdzie), fakty = [...el.querySelectorAll('[data-fakt]')].map(r => Object.fromEntries([['t', 't'], ['w', 'w'], ['p', 'pewnosc'], ['z', 'z']].map(([k, n]) => [k, $(`[name=${n}]`, r).value.trim()]))).filter(r => r.w);
     if (x && +x.data.slot && !(s && +s[1] === +x.data.slot) && (slot(2 * x.data.slot) || slot(2 * x.data.slot + 1))) throw new Error('Ta osoba ma w drzewie rodziców. Najpierw przenieś ich.');
+    if (f.gdzie === 'boczna' && !f.wiez !== !f.do) throw new Error('Wybierz i pokrewieństwo, i osobę, której dotyczy.');
+    const [wiez, kto] = f.gdzie === 'boczna' && f.do ? wezel(f.wiez, f.do) : ['', ''], przy = kto && wez(kto).data;
+    if (x && kto === x.id) throw new Error('Wybierz inną osobę: to ten sam wpis.');
     const glowna = el.querySelector(':scope > label > [name=pewnosc]').value;
-    await zapisz(x?.id || nowyId(f.imie), { ...x?.data, imie: f.imie.trim(), lata: f.lata.trim(), kim: f.kim.trim(), pewnosc: glowna, slot: s ? +s[1] : 0, miejsce: s ? '' : f.gdzie, grupa: f.grupa.trim(), fakty, notatka: f.notatka.trim(), reczne: true }, el.dataset.wer); okno.close(); await odswiez(true); powiedz('Zapisane.');
+    await zapisz(x?.id || nowyId(f.imie), { ...x?.data, imie: f.imie.trim(), lata: f.lata.trim(), kim: f.kim.trim(), pewnosc: glowna, slot: s ? +s[1] : 0, miejsce: s ? '' : f.gdzie, grupa: f.grupa.trim() || przy && ((wiez === 'rodzenstwo' ? bliscy(kto, wiez)[0]?.data.grupa : przy.grupa) || (+przy.slot === 1 ? 'Twoje rodzeństwo' : 'Rodzeństwo i rodzina: ' + przy.imie)) || '', wiez, do: kto, fakty, notatka: f.notatka.trim(), reczne: true }, el.dataset.wer); okno.close(); await odswiez(true); powiedz('Zapisane.');
   },
   async dokument(f, el) {
     const x = wez(el.dataset.id), id = x?.id || nowyId(f.tytul), plik = el.elements.plik.files[0]; if (f.link && !/^https:\/\//.test(f.link)) throw new Error('Link musi zaczynać się od https://');
@@ -262,7 +281,7 @@ document.addEventListener('input', v => { const f = v.target.closest('form[data-
 document.addEventListener('change', v => { if (v.target.id === 'wczytaj') { const l = [...v.target.files]; v.target.value = ''; proba(() => wczytaj(l)); } });
 document.addEventListener('toggle', v => { const d = v.target, k = d.id?.startsWith('o-') ? d.id.slice(2) : d.dataset?.p && 'pan-' + d.dataset.p; if (k) d.open ? otwarte.add(k) : otwarte.delete(k); if (d.open) obrazki(d); }, true);
 for (const d of [okno, skan]) d.addEventListener('close', () => { if (czeka && ekran === 'drzewo' && !okno.open && !skan.open) rysuj(); });
-addEventListener('resize', () => { const w = $('.wach'); if (w) w.outerHTML = wachlarz(); });
+addEventListener('resize', () => { const w = $('.wach'); if (w) { w.nextElementSibling?.matches('p') && w.nextElementSibling.remove(); w.outerHTML = wachlarz(); } });
 document.addEventListener('visibilitychange', () => document.hidden || odswiez());
 setInterval(() => document.hidden || wToku || odswiez(), 5000);
 if (SB_URL) odswiez(true); else app.innerHTML = '<div class="wej"><h1>Drzewo rodziny</h1><p style="margin-top:12px">Strona jest w przygotowaniu.</p></div>';
