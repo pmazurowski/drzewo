@@ -35,7 +35,7 @@ textarea{resize:vertical;min-height:76px} .blad{color:var(--red);font-weight:700
 .filtr button{flex:1 0 auto;min-height:44px;padding:0 4px;border:2px solid var(--ink);border-radius:4px;background:#fff;font:700 clamp(.84rem,3.9vw,1.1rem) var(--head);display:flex;align-items:center;justify-content:center;gap:4px} .filtr .p i{width:17px;height:17px} .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .filtr button[aria-pressed=true]{background:var(--ink);color:#fff}
 body[data-f=pewne] :is(.s-prawdopodobne,.s-poszlaka),body[data-f=prawdopodobne] :is(.s-pewne,.s-poszlaka),body[data-f=poszlaka] :is(.s-pewne,.s-prawdopodobne){--bl:.32}
-.os>summary,.fakt,.dok,.wach a,.rodz a{opacity:var(--bl,1)} .os,.fakt,.dok,.wach a,.rodz a{--bl:1}
+.os>summary,.ref,.fakt,.dok,.wach a,.rodz a{opacity:var(--bl,1)} .os,.fakt,.dok,.wach a,.rodz a{--bl:1}
 body[data-f=pewne] .lista :is(.s-prawdopodobne,.s-poszlaka),body[data-f=prawdopodobne] .lista :is(.s-pewne,.s-poszlaka),body[data-f=poszlaka] .lista :is(.s-pewne,.s-prawdopodobne):not(.fakt){display:none}
 
 /* wachlarz */
@@ -86,6 +86,15 @@ form:has([name=gdzie]):not(:has([name=gdzie]>[value=boczna]:checked)) .wiez{disp
 .brak{border:2px dashed #a8a8a8;border-radius:4px;padding:8px 11px;color:var(--muted);font-size:.92rem;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between} .brak button{min-height:36px;font-weight:700;color:var(--red);text-decoration:underline}
 .lista{display:grid;gap:8px} @media(min-width:720px){.lista{grid-template-columns:1fr 1fr;align-items:start}}
 
+/* boczne gałęzie: blok = jedno rodzeństwo, ramka = brat albo siostra z rodziną */
+.boczne{display:grid;gap:12px;align-items:start;grid-template-columns:repeat(auto-fill,minmax(min(100%,390px),1fr))}
+.boczne>div{min-width:0;border:2px solid var(--line);border-top:8px solid var(--ink);border-radius:4px;padding:10px} .boczne>.moja{border-top-color:var(--yel)}
+.dwoje{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start} .dwoje>*{flex:1 1 170px;min-width:0} .dwoje>.os[open]{flex-basis:100%}
+.boczne h5{font:700 .8rem/1.2 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:12px 0 0}
+.boczne ul{margin-left:6px;padding-left:12px;border-left:3px solid var(--line)} .boczne li{padding-top:8px}
+.ref{display:flex;align-items:center;gap:9px;min-height:56px;padding:7px 10px;color:var(--ink);text-decoration:none}
+.imiona{display:flex;flex-wrap:wrap;gap:2px 16px;margin-bottom:10px} .imiona a{display:inline-block;min-height:32px;font-weight:600}
+
 /* dokumenty */
 .doki{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .dok{text-align:left;border:3px solid var(--ink);border-radius:4px;overflow:hidden;display:flex;flex-direction:column;background:#fff;width:100%} .dok img{width:100%;aspect-ratio:4/3;object-fit:cover;object-position:50% 12%;background:var(--fill);display:block;border-bottom:3px solid var(--ink)}
@@ -115,4 +124,4 @@ details.pan{border-top:3px solid var(--ink);padding:10px 0} details.pan>summary{
 <body><main id="app"><p class="muted">Wczytuję…</p></main>
 <dialog id="okno"></dialog><dialog id="skan" aria-label="Dokument"></dialog>
 <div id="pasek" role="status" hidden></div>
-<script type="module" src="app.js?v=6a17ff59"></script></body></html>
+<script type="module" src="app.js?v=a9534256"></script></body></html>

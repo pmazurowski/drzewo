@@ -139,6 +139,29 @@ function powieksz(ile, x, y) {
 }
 const ileCzego = (n, a, b, c) => `${n} ${n === 1 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c}`;
 const grupy = rodzaj => { const m = new Map(); osoby().filter(x => x.data.miejsce === rodzaj).forEach(x => m.set(x.data.grupa || 'Inne', [...m.get(x.data.grupa || 'Inne') || [], x])); return [...m].map(([g, l]) => `<h3>${e(g)}</h3><div class="lista">${l.sort((a, b) => (a.data.nr || 0) - (b.data.nr || 0)).map(karta).join('')}</div>`).join(''); };
+// ---------- boczne gałęzie: blok = jedno rodzeństwo. U góry brat albo siostra i obok mąż lub żona, niżej ich dzieci z małżonkami, pod nimi wnuki ----------
+const JA = n => n === 1 ? 'Ty' : n === 2 ? 'Twój tata' : n === 3 ? 'Twoja mama' : n < 8 ? (n % 2 ? 'Twoja babcia' : 'Twój dziadek') : n % 2 ? 'Twoja przodkini' : 'Twój przodek';
+const odnosnik = (x, opis) => `<a class="os ref s-${pew(x.data.pewnosc)}" href="#o-${e(x.id)}">${znak(x.data.pewnosc, false)}<span class="nm"><b>${e(x.data.imie)}</b><small>${e([opis, zycie(x.data)].filter(Boolean).join(' · '))}</small></span></a>`;
+const potomkowie = x => [x, ...bliscy(x.id, 'para')].flatMap(p => bliscy(p.id, 'dziecko'));
+function rodzina(x, glebiej) {                              // karta, obok mąż albo żona, niżej dzieci (i ich dzieci)
+  const dz = potomkowie(x), wnuk = y => /^wnu/.test(y.data.kim || y.data.lata);
+  return `<div class="dwoje">${[x, ...bliscy(x.id, 'para')].map(karta).join('')}</div>` + [[dz.filter(y => !wnuk(y)), glebiej ? 'Ich dzieci' : 'Dzieci'], [dz.filter(wnuk), 'Wnuki (nie wiemy, po którym dziecku)']].map(([l, t]) => l.length ? `<h5>${t}</h5><ul>${l.map(y => `<li>${rodzina(y, true)}</li>`).join('')}</ul>` : '').join('');
+}
+function linia(a) {                                         // kolumna Twojego przodka: same odnośniki, pełne karty ma niżej na kole i w drzewie
+  const n = +a.data.slot, mal = n > 1 && slot(n ^ 1), dz = (n === 2 || n === 3 ? [slot(1), ...bliscy(slot(1)?.id, 'rodzenstwo')] : [n > 1 && slot(n >> 1)]).filter(Boolean);
+  return `<div class="dwoje">${odnosnik(a, JA(n))}${mal ? odnosnik(mal, mal.data.slot % 2 ? 'żona' : 'mąż') : ''}</div>${dz.length ? `<h5>${n > 3 ? 'Dziecko w Twojej linii' : 'Dzieci'}</h5><ul>${dz.map(y => `<li><div class="dwoje">${odnosnik(y, +y.data.slot ? JA(+y.data.slot) : y.data.kim)}</div></li>`).join('')}</ul>` : ''}`;
+}
+function boczne() {
+  const wszyscy = osoby().filter(x => x.data.miejsce === 'boczna').sort((a, b) => (a.data.nr || 0) - (b.data.nr || 0)), objeci = new Set(), m = new Map();
+  const obejmij = x => { [x, ...bliscy(x.id, 'para')].forEach(y => objeci.add(y.id)); potomkowie(x).forEach(obejmij); };
+  wszyscy.filter(x => x.data.wiez === 'rodzenstwo').forEach(obejmij);
+  wszyscy.forEach(x => m.set(x.data.grupa || 'Inne', [...m.get(x.data.grupa || 'Inne') || [], x]));
+  return [...m].map(([g, l]) => {
+    const rodz = l.filter(x => x.data.wiez === 'rodzenstwo'), przodek = rodz.map(x => wez(x.data.do)).find(a => a && +a.data.slot), kol = [...rodz, ...l.filter(x => !objeci.has(x.id))];
+    const spis = [przodek, ...rodz].filter(Boolean), duze = kol.some(x => bliscy(x.id, 'para').length || potomkowie(x).length);
+    return { nr: przodek ? +przodek.data.slot : 3.5, html: kol.length ? `<h3>${e(g)}</h3>${duze && spis.length > 2 ? `<p class="imiona">${spis.map(x => `<a href="#o-${e(x.id)}">${e(x.data.imie)}</a>`).join('')}</p>` : ''}<div class="boczne">${przodek ? `<div class="moja">${linia(przodek)}</div>` : ''}${kol.map(x => `<div>${rodzina(x)}</div>`).join('')}</div>` : '' };
+  }).sort((a, b) => a.nr - b.nr).map(x => x.html).join('');
+}
 // ---------- widok „Z rodzeństwem”: każda osoba spoza przodków ma pole wiez (rodzenstwo / dziecko / para) i do (id osoby, której to dotyczy) ----------
 let mapa = '';
 const WIEZ = { rodzenstwo: 'Brat albo siostra', dziecko: 'Syn albo córka', para: 'Mąż albo żona' };
@@ -216,7 +239,7 @@ function rysuj() {
   ${mapa ? rodziny() : `<div class="kolo${lupa > 1 ? ' blisko' : ''}"><div class="lupa" role="group" aria-label="Powiększenie koła"><button class="btn" data-a="lupa" data-id="1.5" title="Możesz też kręcić kółkiem myszy z wciśniętym Ctrl">+ Powiększ</button><button class="btn" data-a="lupa" data-id="0.667" aria-label="Pomniejsz">−</button><button class="btn" data-a="lupa" data-id="0">Całe koło</button></div><div class="okienko">${wachlarz()}</div></div>`}
   ${swiat()}
   <section class="drzewo"><h2>Drzewo</h2><p class="lead">Każde wcięcie to pokolenie wyżej. Dotknij osoby, żeby zobaczyć szczegóły, dokumenty i komentarze.</p><ul>${galaz(1) || `<li><div class="brak">Pusto. ${W ? 'Wczytaj pliki na dole strony.' : ''}</div></li>`}</ul></section>
-  <section><h2>Kuzyni i boczne gałęzie</h2><p class="lead">Twoje rodzeństwo oraz rodzeństwo Twoich przodków z rodzinami. Dzieci rodzeństwa mamy i taty to Twoi kuzyni.</p>${grupy('boczna')}</section>
+  <section><h2>Kuzyni i boczne gałęzie</h2><p class="lead">Każdy blok to jedno rodzeństwo. W ramce brat albo siostra, obok mąż lub żona, niżej ich dzieci, a pod dziećmi wnuki. Żółta belka to Twoja prosta linia. Dotknij osoby, żeby zobaczyć szczegóły. Dzieci rodzeństwa mamy i taty to Twoi kuzyni.</p>${boczne()}</section>
   <section><h2>Tropy do sprawdzenia</h2><p class="lead">Kandydaci z ksiąg. Pasują częściowo, więc nie ma ich w drzewie.</p>${grupy('kandydat')}</section>
   <section><h2>Dokumenty</h2><p class="lead">Skan i tłumaczenie obok siebie.</p><div class="doki">${doki().map(kafel).join('')}</div>${W ? '<div class="btns"><button class="btn" data-a="nowy-dok">Dodaj dokument</button></div>' : ''}</section>
   <section><h2>Dopisz coś od siebie</h2><p class="lead">Dla informacji, które nie pasują do żadnej osoby powyżej.</p>${komentarze('ogolne', 'Wpisy ogólne')}</section>
