@@ -100,6 +100,21 @@ form:has([name=gdzie]):not(:has([name=gdzie]>[value=boczna]:checked)) .wiez{disp
 .dok{text-align:left;border:3px solid var(--ink);border-radius:4px;overflow:hidden;display:flex;flex-direction:column;background:#fff;width:100%} .dok img{width:100%;aspect-ratio:4/3;object-fit:cover;object-position:50% 12%;background:var(--fill);display:block;border-bottom:3px solid var(--ink)}
 .dok>span{padding:8px 10px;display:grid;gap:6px;justify-items:start} .dok b{line-height:1.2} .tresc .doki{margin-top:10px}
 
+/* przełącznik układu i układ „Widoki”: pasek zakładek, wykresy z kropek, legenda na dole */
+.uklad{display:inline-flex;border:2px solid var(--ink);border-radius:99px;overflow:hidden;vertical-align:middle} .uklad button{min-height:32px;padding:0 13px;font:700 .8rem var(--sans);text-transform:none;letter-spacing:0;color:var(--ink)} .uklad button[aria-pressed=true]{background:var(--ink);color:#fff}
+body.widoki main{max-width:none;padding-bottom:110px}
+.wg{position:sticky;top:0;z-index:20;background:#fff;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 20px;padding:6px 0 10px}
+.wg nav{display:flex;flex-wrap:wrap;gap:2px 22px} .wg nav button{min-height:36px;font-weight:600;font-size:.95rem;color:var(--muted);border-bottom:2px solid transparent} .wg nav button[aria-pressed=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.wg-t h2{margin-top:10px} @media(max-width:700px){.wg{position:static}}
+.leg{position:fixed;left:0;right:0;bottom:0;z-index:15;background:#fff;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:2px 18px;padding:8px 24px calc(8px + env(safe-area-inset-bottom));font-size:.84rem} .leg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--k)}
+.wykres{display:block;width:100%;height:calc(100vh - 140px);min-height:440px} .wykres.wysoki{height:auto;min-height:0}
+.wykres text{font-family:var(--sans);font-weight:600;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round;pointer-events:none} .wykres text.sr{text-anchor:middle} .wykres text.sz{fill:var(--muted);font-weight:400}
+.wykres .kr{fill:none;stroke:var(--k);stroke-width:1;opacity:.55} .wykres .kr.sl{opacity:.2} .wykres .siatka{stroke:var(--fill)} .wykres a{cursor:pointer}
+.wykres .kp{fill:var(--k);stroke:var(--k);stroke-width:1.5} .wykres .zycie{fill:none;stroke:var(--k);stroke-width:4} .wykres .zycie.sl{stroke-width:2.5} .wykres .boczne-kropki{opacity:.7}
+.wykres .s-prawdopodobne .kp{fill-opacity:.4} .wykres .s-prawdopodobne .zycie{opacity:.5} .wykres .s-poszlaka .kp{fill:#fff} .wykres .s-poszlaka .zycie{stroke-dasharray:4 3}
+.wykres a:hover .kp{stroke:var(--ink);stroke-width:3} .wykres a:hover .zycie{stroke:var(--ink)}
+.wojna{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:12px;align-items:start} .wojna .card{margin:0;max-width:none} .wojna p{margin:8px 0} .wojna .ref{padding:0;min-height:44px} .wojna .doki{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));margin-top:8px} .wojna .dok b{font-size:.85rem}
+#app>section>.wojna,#app>.wojna{margin-bottom:10px}
 /* komentarze */
 .kom li{background:var(--fill);border-left:6px solid var(--ink);padding:9px 12px;margin-bottom:8px;white-space:pre-wrap} .kom li.poszlaka{border-left-color:var(--red)} .kom li small{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;color:var(--muted);white-space:normal;margin-top:4px}
 .kom form>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin-top:8px} .kom form label{display:flex;align-items:center;gap:7px;min-height:44px;margin:0} .kom input[type=radio]{width:20px;height:20px;accent-color:var(--ink)} .kom form .btn{margin-left:auto}
@@ -124,4 +139,4 @@ details.pan{border-top:3px solid var(--ink);padding:10px 0} details.pan>summary{
 <body><main id="app"><p class="muted">Wczytuję…</p></main>
 <dialog id="okno"></dialog><dialog id="skan" aria-label="Dokument"></dialog>
 <div id="pasek" role="status" hidden></div>
-<script type="module" src="app.js?v=a9534256"></script></body></html>
+<script type="module" src="app.js?v=fef8b1b0"></script></body></html>
